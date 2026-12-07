@@ -12,6 +12,7 @@ export function InstanceForm({
   hint,
   initial,
   focus,
+  wide,
   onSave,
   children,
 }: {
@@ -20,6 +21,8 @@ export function InstanceForm({
   hint: string;
   initial: string;
   focus?: boolean;
+  // In the "In Flowplan öffnen" box: field and a full-width button, like the box's other buttons.
+  wide?: boolean;
   onSave: (origin: string) => void;
   children?: React.ReactNode;
 }) {
@@ -44,9 +47,9 @@ export function InstanceForm({
     <form className="instance-form" onSubmit={save} noValidate>
       {title && <label htmlFor={id}>{title}</label>}
       <p className="hint">{hint}</p>
-      <div className="row">
+      <div className={wide ? "instance-fields wide" : "row"}>
         <input ref={input} id={id} type="url" inputMode="url" placeholder="https://flowplan.example.org" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="url" required aria-label={title ? undefined : t("Adresse deiner Flowplan-Instanz", "Address of your Flowplan instance")} />
-        <button type="submit" className="button primary" disabled={!check?.ok}>
+        <button type="submit" className={wide ? "button primary big" : "button primary"} disabled={!check?.ok}>
           {t("Speichern", "Save")}
         </button>
       </div>

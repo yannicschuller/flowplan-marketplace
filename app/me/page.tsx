@@ -118,18 +118,21 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                     return (
                       <li key={v.id} id={`v-${v.id}`} className={sent === v.id ? "highlight" : ""}>
                         <div className="version-line">
-                          <span>
-                            {t("Version", "Version")} {v.number}
+                          <span className="version-meta">
+                            <span>
+                              {t("Version", "Version")} {v.number}
+                            </span>
+                            <span className={`status ${v.status}`}>{statusLabel(t, v.status)}</span>
+                            <span className="muted">{formatDate(locale, v.updated_at)}</span>
                           </span>
-                          <span className={`status ${v.status}`}>{statusLabel(t, v.status)}</span>
-                          <span className="muted">{formatDate(locale, v.updated_at)}</span>
-                          <span className="spacer" />
-                          {canTransition(v.status, v.status === "changes_requested" ? "resubmit" : "edit", "author") && (
-                            <Link href={`/submit?edit=${v.id}`} className="button small">
-                              {v.status === "changes_requested" ? t("Überarbeiten", "Revise") : t("Bearbeiten", "Edit")}
-                            </Link>
-                          )}
-                          {canTransition(v.status, "withdraw", "author") && <WithdrawButton versionId={v.id} csrf={session.csrf} published={v.status === "published"} />}
+                          <span className="version-actions">
+                            {canTransition(v.status, v.status === "changes_requested" ? "resubmit" : "edit", "author") && (
+                              <Link href={`/submit?edit=${v.id}`} className="button small">
+                                {v.status === "changes_requested" ? t("Überarbeiten", "Revise") : t("Bearbeiten", "Edit")}
+                              </Link>
+                            )}
+                            {canTransition(v.status, "withdraw", "author") && <WithdrawButton versionId={v.id} csrf={session.csrf} published={v.status === "published"} title={`${v.title} · ${t("Version", "Version")} ${v.number}`} />}
+                          </span>
                         </div>
                         {v.review_message && (
                           <p className={`review-message decision ${v.status}`}>

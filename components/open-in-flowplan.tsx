@@ -174,6 +174,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
           hint={t("Gib einmal die Adresse deiner Flowplan-Instanz an:", "Enter the address of your Flowplan instance once:")}
           initial={saved ?? ""}
           focus={editing}
+          wide
           onSave={(origin) => {
             writeSavedInstance(origin);
             setSaved(origin);

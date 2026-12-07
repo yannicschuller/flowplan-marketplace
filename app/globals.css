@@ -322,6 +322,11 @@ textarea {
 .nav .nav-submit {
   color: var(--blue);
 }
+@media (min-width: 641px) {
+  .nav .nav-login .nav-icon {
+    display: none;
+  }
+}
 /* DE / EN in the header (components/language-switch.tsx): two links, the
    current language marked; the same /lang routes as the footer switch. */
 .header-lang {
@@ -698,6 +703,14 @@ textarea {
   display: grid;
   gap: 6px;
 }
+.instance-fields.wide {
+  display: grid;
+  gap: 8px;
+  margin-block: 2px 4px;
+}
+.instance-fields.wide .button {
+  width: 100%;
+}
 .instance-line .link {
   font-size: 13px;
 }
@@ -940,25 +953,6 @@ textarea {
 .report {
   justify-self: start;
 }
-.report-form {
-  display: grid;
-  gap: 8px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--card);
-}
-.report-form fieldset {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  display: grid;
-  gap: 6px;
-}
-.report-form legend {
-  font-weight: 600;
-  margin-bottom: 6px;
-}
 .radio,
 .checkbox {
   display: flex;
@@ -966,6 +960,166 @@ textarea {
   align-items: flex-start;
   font-size: 14px;
   cursor: pointer;
+}
+
+/* ---------- Dialogs (components/sheet.tsx): a bottom sheet on phones ---------- */
+dialog.sheet {
+  width: min(500px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--text);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+dialog.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.sheet::backdrop {
+  background: #0d0c1166;
+}
+.sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px 10px 20px;
+}
+.sheet-head h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-ui);
+  font-size: 18px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+}
+.sheet-head .icon-button {
+  width: 34px;
+  height: 34px;
+}
+.sheet-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.sheet-body {
+  display: grid;
+  gap: 14px;
+  min-height: 0;
+  padding: 4px 20px 18px;
+  overflow-y: auto;
+  font-size: 15px;
+}
+.sheet-body p {
+  margin: 0;
+  color: var(--secondary);
+}
+.sheet-body .sheet-subject {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 560;
+}
+.sheet-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+}
+/* A bordered group with a small uppercase label. */
+.sheet-body .group {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.sheet-body .group legend,
+.sheet-body .group-label {
+  padding: 0 6px;
+  margin-left: -6px;
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+/* Radio choices as bordered cards. */
+.choice-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.choice-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.choice-card:hover {
+  background: var(--hover);
+}
+.choice-card input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.choice-card:has(input:checked) {
+  border-color: var(--blue);
+  background: var(--blue-light);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.choice-card:has(input:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.button.destructive {
+  background: var(--err);
+  border-color: var(--err);
+  color: #fff;
+}
+.button.destructive:hover {
+  background: color-mix(in srgb, var(--err) 86%, #000);
+  border-color: color-mix(in srgb, var(--err) 86%, #000);
+}
+@media (prefers-color-scheme: dark) {
+  .button.destructive {
+    color: #1a0f0e;
+  }
+}
+@media (max-width: 640px) {
+  dialog.sheet {
+    width: 100%;
+    max-width: none;
+    margin: auto 0 0;
+    border-width: 1px 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+  .sheet-foot {
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .sheet-foot .button {
+    flex: 1;
+  }
+  .choice-cards {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* ---------- Notices ---------- */
@@ -1209,6 +1363,36 @@ textarea {
   flex: 1;
   min-width: 160px;
 }
+.submission-head .button {
+  min-height: 32px;
+}
+/* Phones: kind and "Neue Version" on top, the title below at full width. */
+@media (max-width: 640px) {
+  .submission {
+    padding: 14px 16px;
+  }
+  .submission-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .submission-head .kind-badge {
+    justify-self: start;
+  }
+  .submission-head h2 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    min-width: 0;
+  }
+  .submission-head .button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .submission-head .status {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
 .version-list {
   list-style: none;
   margin: 10px 0 0;
@@ -1228,12 +1412,29 @@ textarea {
   padding: 8px 10px;
   border-radius: 8px;
 }
+/* Version, status and date on the left, the actions always on the right. */
 .version-line {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px 12px;
   flex-wrap: wrap;
   font-size: 14px;
+}
+.version-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px 10px;
+  flex-wrap: wrap;
+}
+.version-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.version-actions .button {
+  min-height: 32px;
 }
 .spacer {
   flex: 1;
@@ -1354,11 +1555,15 @@ textarea {
   .brand small {
     display: none;
   }
-  /* German labels ("Entdecken", "Einreichen", "Anmelden") do not fit next to
-     the brand on a phone: Submit and My submissions become icon-only (the
-     label stays for screen readers), every link keeps a 40 px tap target. */
+  /* Phones: brand, "Einreichen" with its label, the account as an icon (the
+     label stays for screen readers) and DE/EN – all in one line. "Entdecken"
+     goes: the brand leads to the same list. Every link keeps a 40 px tap
+     target. */
   .bar {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+  }
+  .nav .nav-browse {
+    display: none;
   }
   .brand {
     gap: 6px;
@@ -1402,6 +1607,17 @@ textarea {
     clip-path: inset(50%);
     white-space: nowrap;
     border: 0;
+  }
+  .nav .nav-submit {
+    padding-inline: 10px;
+  }
+  .nav .nav-submit .nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
   }
   .hero {
     padding: 20px 0 12px;
