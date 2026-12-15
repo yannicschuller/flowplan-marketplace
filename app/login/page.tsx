@@ -5,6 +5,7 @@ import { config } from "@/lib/config";
 import { mailConfigured } from "@/lib/mail";
 import { safeNext } from "@/lib/http";
 import { LoginOptions } from "@/components/login-options";
+import { Symbol3D } from "@/components/symbol";
 
 export const metadata: Metadata = { title: "Anmelden / Sign in", robots: { index: false } };
 
@@ -23,7 +24,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       }[sp.error] ?? t("Die Anmeldung hat nicht geklappt.", "Signing in didn't work."))
     : null;
   return (
-    <div className="narrow">
+    <div className="narrow panel">
+      <Symbol3D name="locked" size={64} />
       <header className="page-head">
         <h1>{t("Anmelden", "Sign in")}</h1>
         <p className="lede">

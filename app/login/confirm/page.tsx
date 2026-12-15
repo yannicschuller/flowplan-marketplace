@@ -9,14 +9,14 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Prom
   const { t } = await pageT();
   const token = (await searchParams).token ?? "";
   return (
-    <div className="narrow">
+    <div className="narrow panel">
       <header className="page-head">
         <h1>{t("Fast geschafft", "Almost there")}</h1>
         <p className="lede">{t("Bestätige, dass du dich beim Flowplan Marketplace anmelden möchtest.", "Confirm that you want to sign in to Flowplan Marketplace.")}</p>
       </header>
       <form action="/api/auth/email/confirm" method="post">
         <input type="hidden" name="token" value={token} />
-        <button type="submit" className="button primary big">
+        <button type="submit" className="button primary big wide">
           {t("Jetzt anmelden", "Sign in now")}
         </button>
       </form>
