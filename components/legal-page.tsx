@@ -6,7 +6,7 @@ import { Markdown } from "./markdown";
 export async function LegalPage() {
   const { locale } = await pageT();
   return (
-    <article className="narrow legal">
+    <article className="panel legal">
       <Markdown source={termsText(locale)} headingOffset={0} />
     </article>
   );

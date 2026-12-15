@@ -3,6 +3,7 @@ import { pageT } from "@/lib/page";
 import { categoryCounts, kindCounts, publicTemplates } from "@/lib/store";
 import { CATEGORIES, KINDS, categoryLabel, kindLabel } from "@/lib/catalog";
 import { TemplateCard } from "@/components/template-card";
+import { Symbol3D } from "@/components/symbol";
 import { KindIcon } from "@/components/kind-icon";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { SealCheck } from "@phosphor-icons/react/dist/ssr/SealCheck";
@@ -43,8 +44,15 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
         </p>
       )}
       <section className="hero">
+        <span className="planes" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
         <p className="eyebrow">Flowplan Marketplace</p>
-        <h1>{t("Vorlagen, die andere schon ausprobiert haben.", "Templates others have already tried out.")}</h1>
+        <h1>
+          {t("Vorlagen, die andere", "Templates others have")} <em>{t("schon ausprobiert haben.", "already tried out.")}</em>
+        </h1>
         <p className="lede">
           {t(
             "Dokumente, Datenbanken, Workflows, Whiteboards und Erscheinungsbilder für Flowplan – geteilt von der Community, vor der Veröffentlichung geprüft. Mit einem Klick in deiner eigenen Instanz.",
@@ -127,7 +135,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
               ))}
             </Section>
             <section className="section">
-              <h2>{t("Kategorien", "Categories")}</h2>
+              <div className="section-head">
+                <h2>{t("Kategorien", "Categories")}</h2>
+              </div>
               <div className="categories">
                 {CATEGORIES.map((c) => (
                   <Link key={c} href={link({ category: c })} className="category">
@@ -142,17 +152,60 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
                 <TemplateCard key={row.t_id} row={row} locale={locale} />
               ))}
             </Section>
-            <section className="section share">
-              <div>
-                <h2>{t("Teile deine Vorlage", "Share your template")}</h2>
-                <p>
-                  {t(
-                    "In Flowplan: Vorlagenmenü → „Im Marketplace veröffentlichen…“. Oder lade eine .flowplan-template-Datei hoch. Wir prüfen jede Einreichung, bevor sie erscheint.",
-                    'In Flowplan: template menu → "Publish in the marketplace…". Or upload a .flowplan-template file. We review every submission before it appears.',
-                  )}
-                </p>
+            <section className="section faq" aria-labelledby="faq-title">
+              <div className="section-head">
+                <p className="eyebrow">{t("Gut zu wissen", "Good to know")}</p>
+                <h2 id="faq-title">{t("So funktioniert der Marketplace", "How the marketplace works")}</h2>
               </div>
-              <Link href="/submit" className="button primary">
+              <div className="faq-list">
+                <details>
+                  <summary>{t("Wie kommt eine Vorlage in mein Flowplan?", "How does a template get into my Flowplan?")}</summary>
+                  <p>
+                    {t(
+                      "Mit „In Flowplan öffnen“ auf der Seite der Vorlage, oder du lädst die Datei herunter und importierst sie. Vorlagen gehen direkt aus deinem Browser in deine Instanz – der Marketplace erfährt ihre Adresse nie.",
+                      'With "Open in Flowplan" on the template\'s page, or download the file and import it. Templates go straight from your browser to your instance – the marketplace never learns its address.',
+                    )}
+                  </p>
+                </details>
+                <details>
+                  <summary>{t("Wer prüft die Vorlagen?", "Who reviews the templates?")}</summary>
+                  <p>
+                    {t(
+                      "Jede Einreichung wird geprüft, bevor sie erscheint – automatisch beim Hochladen und danach von Menschen. Fällt dir trotzdem etwas auf, melde die Vorlage auf ihrer Seite.",
+                      "Every submission is reviewed before it appears – automatically on upload and then by people. If something still looks wrong, report the template on its page.",
+                    )}
+                  </p>
+                </details>
+                <details>
+                  <summary>{t("Sind Workflows sicher?", "Are workflows safe?")}</summary>
+                  <p>
+                    {t(
+                      "Ein Workflow kommt pausiert an, ohne Zugangsdaten – du prüfst und aktivierst ihn selbst. Seine Seite zeigt vorher den Ablauf und welche externen Dienste, KI-Schritte oder E-Mails er nutzt.",
+                      "A workflow arrives paused, without credentials – you review and activate it yourself. Its page shows the flow first, and which external services, AI steps or e-mails it uses.",
+                    )}
+                  </p>
+                </details>
+                <details>
+                  <summary>{t("Brauche ich ein Konto?", "Do I need an account?")}</summary>
+                  <p>
+                    {t(
+                      "Zum Stöbern und Importieren nicht – nur zum Einreichen. Ohne Passwort: mit GitHub oder einem Link per E-Mail.",
+                      "Not to browse and import – only to submit. No password: with GitHub or a link by e-mail.",
+                    )}
+                  </p>
+                </details>
+              </div>
+            </section>
+            <section className="section share">
+              <Symbol3D name="package" size={88} />
+              <h2>{t("Teile deine Vorlage", "Share your template")}</h2>
+              <p>
+                {t(
+                  "In Flowplan: Vorlagenmenü → „Im Marketplace veröffentlichen…“. Oder lade eine .flowplan-template-Datei hoch. Wir prüfen jede Einreichung, bevor sie erscheint.",
+                  'In Flowplan: template menu → "Publish in the marketplace…". Or upload a .flowplan-template file. We review every submission before it appears.',
+                )}
+              </p>
+              <Link href="/submit" className="button light big">
                 {t("Vorlage einreichen", "Submit a template")}
               </Link>
             </section>

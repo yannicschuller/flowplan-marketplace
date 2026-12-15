@@ -257,4 +257,4 @@ Strict Content Security Policy with a per-request nonce (`proxy.ts`): no inline 
 
 ## License
 
-AGPL-3.0, like Flowplan. Fonts: SIL Open Font License 1.1 (`public/fonts/LICENSE-*.txt`).
+AGPL-3.0, like Flowplan. Fonts (Inter, Inter Tight): SIL Open Font License 1.1 (`public/fonts/LICENSE-*.txt`); 3D symbols: Fluent Emoji, MIT (`public/3d/LICENSE-FluentEmoji.txt`).
