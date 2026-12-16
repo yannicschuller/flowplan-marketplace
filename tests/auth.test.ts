@@ -94,3 +94,13 @@ test("redirects stay on this site; handles are slugs", () => {
   assert.equal(safeNext("/submit?restore=1"), "/submit?restore=1");
   assert.equal(slugify("Größe & Übersicht!"), "groesse-uebersicht");
 });
+
+test("redirect targets: control characters and backslashes anywhere fall back (no open redirect)", () => {
+  // Browsers strip tabs and newlines from a Location and read "\\" as "/".
+  const decoded = new URLSearchParams("next=/%09/evil.example").get("next");
+  assert.equal(decoded, "/\t/evil.example");
+  for (const bad of ["/\t/evil.example", "/\t\\evil.example", decoded, "/\n/evil.example", "/\r\n/evil.example", "/\u0000/evil.example", "/\u001f/x", "/\u007f/x", "/a\\b", "/ok/\t", "//evil.example", "/\\evil.example", "https://evil.example", decodeURIComponent("/%09/"), decodeURIComponent("/%09%5Cevil.example")]) {
+    assert.equal(safeNext(bad), "/me", JSON.stringify(bad));
+  }
+  for (const ok of ["/", "/mine", "/submit?restore=1", "/a/b?x=1&y=%2F#top", "/de/%C3%BCber"]) assert.equal(safeNext(ok), ok);
+});

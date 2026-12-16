@@ -130,8 +130,12 @@ export async function readJson<T = Record<string, unknown>>(request: Request, li
   }
 }
 
-// Only paths of this site after sign-in (no open redirects).
+// Only paths of this site after sign-in (no open redirects). Browsers drop tabs and
+// newlines from a Location before parsing it and read a backslash as a slash,
+// so "/\t/evil.example" would become "//evil.example": any ASCII control
+// character or backslash anywhere rejects the value.
 export function safeNext(next: unknown, fallback = "/me") {
   if (typeof next !== "string" || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\") || next.length > 500) return fallback;
+  if (/[\u0000-\u001f\u007f\\]/.test(next)) return fallback;
   return next;
 }
