@@ -1,6 +1,6 @@
 // The fixed lists of the marketplace: kinds, categories (the ids of
 // Flowplan's lib/template-categories.ts), languages and licences.
-export const KINDS = ["document", "database", "workflow", "whiteboard", "appearance", "link-rules"] as const;
+export const KINDS = ["document", "database", "workflow", "whiteboard", "appearance", "link-rules", "theme"] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const CATEGORIES = ["projects", "meetings", "knowledge", "planning", "personal", "other"] as const;
@@ -27,6 +27,7 @@ export const kindLabel = (t: T, kind: string) =>
     whiteboard: t("Whiteboard", "Whiteboard"),
     appearance: t("Erscheinungsbild", "Appearance"),
     "link-rules": t("Automatische Links", "Automatic links"),
+    theme: t("Theme", "Theme"),
   })[kind] ?? kind;
 export const categoryLabel = (t: T, category: string) =>
   ({

@@ -5,7 +5,8 @@ useTempData();
 import { inspectPackage, buildPackage } from "../lib/package";
 import { readZip, writeZip, safeEntryName } from "../lib/zip";
 import { buildSamplePackage, documentPayload, linkRulesPayload, flowplanTemplateZip } from "../lib/sample-packages";
-import { allKindPackages, docPackage, docSpec, workflowPackage } from "./fixtures";
+import { allKindPackages, docPackage, docSpec, themePackage, themeTokens, workflowPackage } from "./fixtures";
+import { imageSize } from "../lib/security-files";
 
 const codes = (r: { findings: { level: string; code: string }[] }, level = "error") => r.findings.filter((f) => f.level === level).map((f) => f.code);
 
@@ -146,4 +147,84 @@ test("a document payload is the unchanged flowplan-template-1 ZIP", async () => 
   const payload = documentPayload("X", "projects", "<p>x</p>");
   const r = await inspectPackage(docPackage({ payload: [payload] }));
   assert.deepEqual(r.payloadEntries[0][1], payload.bytes);
+});
+
+// ---- Themes (kind "theme", docs/specs/themes.md of the Flowplan server) ----
+
+test("theme: Flowplan's package passes, with its four pictures of 1600 × 1000", async () => {
+  const r = await inspectPackage(themePackage());
+  assert.equal(r.ok, true, JSON.stringify(r.findings));
+  assert.equal(r.manifest?.kind, "theme");
+  assert.deepEqual(r.analysis.theme, { name: { de: "Klar", en: "Clear" }, fonts: ["system"], switches: ["sidebarLayout", "quietActiveRow", "formattingToolbar", "viewTools", "topbar"] });
+  assert.deepEqual(r.previews.map((p) => [p.n, p.type]), [[1, "png"], [2, "png"], [3, "png"], [4, "png"]]);
+  assert.deepEqual(imageSize(r.previews[0].bytes), { w: 1600, h: 1000 });
+  assert.deepEqual(r.payloadEntries.map(([n]) => n), ["payload/theme.json"]);
+  // oklch() colours and a theme without the optional parts.
+  const minimal = themeTokens();
+  delete minimal.description;
+  delete minimal.author;
+  delete minimal.switches;
+  minimal.tokens = { colors: minimal.tokens.colors };
+  minimal.tokens.colors.light.accent = "oklch(55% 0.18 250)";
+  minimal.tokens.colors.dark.accent = "oklch(0.75 0.12 250deg)";
+  assert.equal((await inspectPackage(themePackage(minimal))).ok, true);
+  // The download carries the payload and the previews unchanged.
+  const stored = await readZip(buildPackage(r, { title: "Clear", summary: { de: "a", en: "b" }, description: { de: "", en: "" }, category: "other", tags: [], minVersion: "0.15.1", language: "multi", license: "CC0-1.0", author: { name: "A", handle: "a" }, marketplace: { id: "x", slug: "clear", version: 1, url: "https://m/t/clear" } }));
+  assert.deepEqual([...stored.keys()].sort(), ["payload/theme.json", "preview/1.png", "preview/2.png", "preview/3.png", "preview/4.png", "template.json"]);
+  assert.equal(JSON.parse(stored.get("template.json")!.toString()).kind, "theme");
+});
+
+test("theme: only payload/theme.json under payload/, and a minVersion that knows themes", async () => {
+  const font = ["payload/fonts/a.woff2", Buffer.from("wOF2xxxxxxxx")] as [string, Buffer];
+  const extra = await inspectPackage(themePackage(undefined, { extra: [font] }));
+  assert.deepEqual(codes(extra), ["payload-extra"]);
+  assert.equal(extra.findings.find((f) => f.code === "payload-extra")?.at, "payload/fonts/a.woff2");
+  assert.ok(codes(await inspectPackage(themePackage(undefined, { manifest: { payload: "payload/look.json" }, extra: [["payload/look.json", Buffer.from(JSON.stringify(themeTokens()))]] }))).includes("payload-path"));
+  const old = await inspectPackage(themePackage(undefined, { minVersion: "0.14.9" }));
+  assert.equal(old.ok, true);
+  assert.deepEqual(codes(old, "warning"), ["theme-min-version"]);
+});
+
+test("theme: the same strict check as Flowplan – keys, colours, fonts, ranges, 16 KB, contrast", async () => {
+  const fails = async (theme: unknown, code = "theme-invalid") => {
+    const r = await inspectPackage(themePackage(theme));
+    assert.equal(r.ok, false, JSON.stringify(theme).slice(0, 200));
+    assert.deepEqual(codes(r), [code], JSON.stringify(r.findings));
+    return r.findings[0];
+  };
+  const edit = (fn: (t: any) => void) => {
+    const t = themeTokens();
+    fn(t);
+    return t;
+  };
+  assert.match((await fails(edit((t) => (t.css = "body{display:none}")))).en, /invalid/);
+  await fails(edit((t) => (t.tokens.colors.light.glow = "#ffffff")));
+  await fails(edit((t) => (t.switches.sparkle = true)));
+  await fails(edit((t) => (t.switches.topbar = "loud")));
+  await fails(edit((t) => (t.tokens.colors.light.bg = "#fff")));
+  await fails(edit((t) => (t.tokens.colors.light.bg = "red")));
+  await fails(edit((t) => (t.tokens.colors.light.bg = "rgb(255,255,255)")));
+  await fails(edit((t) => (t.tokens.colors.light.bg = "#fff;background:url(https://x)")));
+  await fails(edit((t) => (t.tokens.colors.light.accent = "oklch(0.5 0.9 250)")));
+  await fails(edit((t) => delete t.tokens.colors.dark.text));
+  await fails(edit((t) => (t.tokens.fonts = { ui: "comic-sans" })));
+  const custom = await fails(edit((t) => (t.tokens.fonts = { ui: "custom:0f0e0d0c-0b0a-4908-8706-050403020100" })));
+  assert.match(custom.de, /hochgeladene Schrift \(tokens\.fonts\.ui\)/);
+  await fails(edit((t) => (t.tokens.type.base = 22)));
+  await fails(edit((t) => (t.tokens.type.titleWeight = 625)));
+  await fails(edit((t) => (t.tokens.type.docLeading = 2.5)));
+  await fails(edit((t) => (t.tokens.radius.panel = 21)));
+  await fails(edit((t) => (t.tokens.spacing = 2)));
+  await fails(edit((t) => (t.version = 2)));
+  await fails(edit((t) => (t.name = { de: "Nur deutsch" })));
+  await fails(edit((t) => (t.format = "flowplan.workspace-look")));
+  await fails("{nope");
+  await fails(`\ufeff${JSON.stringify(themeTokens())}`);
+  await fails(edit((t) => (t.description.en = "x".repeat(301))));
+  await fails(JSON.stringify({ ...themeTokens(), padding: " ".repeat(17 * 1024) }), "payload-too-large");
+  const contrast = await fails(edit((t) => (t.tokens.colors.dark.text = "#2a2a2a")), "theme-contrast");
+  assert.match(contrast.en, /text on bg \(dark\)/);
+  assert.match(contrast.de, /nicht gut lesbar/);
+  // Muted text counts too, on the sidebar as well.
+  await fails(edit((t) => (t.tokens.colors.light.muted = "#a0a0a0")), "theme-contrast");
 });

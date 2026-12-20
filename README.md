@@ -1,6 +1,6 @@
 # Flowplan Marketplace
 
-**Deutsch, kurz:** Der Flowplan Marketplace (marketplace.flowplan.org) ist der Ort, an dem Flowplan-Nutzer:innen Vorlagen teilen: Dokument- und Datenbankvorlagen, Workflows, Whiteboard-Vorlagen, Erscheinungsbilder und automatische Links. Stöbern und Importieren geht ohne Konto; zum Einreichen meldet man sich mit GitHub oder einem E-Mail-Link an. Jede Einreichung wird automatisch geprüft und dann im Bereich „Marketplace“ von flowplan-admin von Hand freigegeben. Vorlagen gehen direkt im Browser in die eigene Flowplan-Instanz – der Marketplace erfährt nie, welche Instanz das ist.
+**Deutsch, kurz:** Der Flowplan Marketplace (marketplace.flowplan.org) ist der Ort, an dem Flowplan-Nutzer:innen Vorlagen teilen: Dokument- und Datenbankvorlagen, Workflows, Whiteboard-Vorlagen, Erscheinungsbilder, Themes und automatische Links. Stöbern und Importieren geht ohne Konto; zum Einreichen meldet man sich mit GitHub oder einem E-Mail-Link an. Jede Einreichung wird automatisch geprüft und dann im Bereich „Marketplace“ von flowplan-admin von Hand freigegeben. Vorlagen gehen direkt im Browser in die eigene Flowplan-Instanz – der Marketplace erfährt nie, welche Instanz das ist.
 
 ---
 
@@ -26,6 +26,7 @@ payload/…                the kind's own exchange format, unchanged
                          (+ optional payload/workflow-meta.json for the viewer, see below)
                          (+ optional payload/study-meta.json for a flashcard deck's sample cards, see below)
                          whiteboard, appearance (+ fonts), link-rules: JSON
+                         theme: payload/theme.json (flowplan.theme) and nothing else, see below
 preview/1.webp … 4       optional, ≤ 1 MB each, WebP/PNG/JPEG
 ```
 
@@ -35,7 +36,7 @@ preview/1.webp … 4       optional, ≤ 1 MB each, WebP/PNG/JPEG
 
 ### Automatic checks
 
-Every package is checked on upload and the findings (error / warning / info) are stored for the author and the review: envelope schema and sizes; ZIP guards (entry count, per-entry and total size, compression ratio, real inflated size, no `..`, absolute paths, backslashes, symlinks, encrypted or duplicate entries – also for the nested template ZIP); previews identified by their bytes; kind sanity (document/database: `flowplan-template-1` with matching kind and SHA-256 of every attachment; workflow: graph present, node types, external hosts of HTTP steps, AI and e-mail steps, webhook triggers, strings that look like credentials; link rules: patterns compile, targets are http(s); appearance: accent colour, font files are fonts). Descriptions are Markdown without HTML: HTML is removed and links are limited to http(s)/mailto.
+Every package is checked on upload and the findings (error / warning / info) are stored for the author and the review: envelope schema and sizes; ZIP guards (entry count, per-entry and total size, compression ratio, real inflated size, no `..`, absolute paths, backslashes, symlinks, encrypted or duplicate entries – also for the nested template ZIP); previews identified by their bytes; kind sanity (document/database: `flowplan-template-1` with matching kind and SHA-256 of every attachment; workflow: graph present, node types, external hosts of HTTP steps, AI and e-mail steps, webhook triggers, strings that look like credentials; link rules: patterns compile, targets are http(s); appearance: accent colour, font files are fonts; theme: see [Themes](#themes)). Descriptions are Markdown without HTML: HTML is removed and links are limited to http(s)/mailto.
 
 ### Security scan
 
@@ -46,6 +47,7 @@ For the review, every version also gets a **security scan** (`lib/security-scan.
 - **Workflows:** node types Flowplan doesn't know (block), HTTP steps (hosts and methods as info; private, loopback, metadata and IP-literal targets, credentials in the address and fixed values in `Authorization`-like headers: block; `http://` and variable targets: warn), e-mail steps to fixed outside addresses, webhooks (and token instead of signature), mail triggers accepting any sender, AI steps with prompt-injection or exfiltration phrases, schedules Flowplan can't run, loops above Flowplan's limit, cycles in the graph, steps that delete or change permissions.
 - **Whiteboards:** pictures from the net, embeds and links with their hosts.
 - **Appearance:** the theme only with Flowplan's fields (`accent` as `#rrggbb`, `background`, `fonts.ui|display|mono`), nothing that looks like CSS or markup; fonts by magic bytes, size (5 MB), the table directory (count, tags, every table inside the file; WOFF ratios), `fvar` (variable), SVG glyphs with scripts.
+- **Themes:** only the keys of `flowplan.theme` – an unknown key anywhere blocks (`theme-unknown-field`); in any string nothing that looks like CSS or markup (`<`, `{`, `}`, `url(`, `expression(`, `@import`, `/*`, CSS escapes: `theme-raw-css`) or an address (`scheme://`, `www.…`, `javascript:`: `theme-url`) – block; any other file under `payload/` (`theme-extra-file`), an uploaded typeface (`theme-custom-font`) and a theme Flowplan's check refuses (`theme-invalid`): block; unreadable text (`theme-contrast`): warn; the layout switches it changes: info.
 - **Link rules:** a ReDoS heuristic (nested quantifiers, overlapping alternatives, adjacent quantifiers), a timed run against adversarial input in a worker thread that is terminated after 250 ms, catch-alls (empty matches, patterns that match most ordinary words), targets: https (http: warn, `javascript:`/`data:`/`file:`: block), IP or private hosts.
 
 The scan runs when a version's detail or the queue is read and nothing (or an older scan) is stored, on every start for pending and published versions whose scan is from an older `SCANNER_VERSION`, and on `POST /api/admin/submissions/:id/rescan` (*Erneut prüfen*). A changed package (another SHA-256) is scanned again. **Block** keeps a version from being published: `POST …/decision {decision: "publish"}` answers `409 security_blocked` unless it carries `securityOverride` – the reviewer's reason (at least 10 characters), stored for exactly this package and written to the audit log (`security_override`, with the blocking codes). Requesting changes and rejecting always work. A package an admin replaces (`POST …/package`, see [Editing as admin](#editing-as-admin)) is scanned the same way: the answer (also of `?dryRun=1`) carries `security`; replacing the package of a **published** template publishes it at once, so a block verdict there needs the form field `securityOverride` too (`409 security_blocked` otherwise), recorded for the new version.
@@ -83,6 +85,19 @@ A flashcard deck is a database template with a card mapping (`kind: "database"`,
 ```
 
 A side is plain text in runs; `gap` marks a cloze – on the front the hidden gap (its text is the hint or "…"), on the back the revealed answer. Masks are fractions (0–1) of the picture, `asked` the one the card asks for. Flowplan never puts learning states or anything about people into a published deck (the cards install as new; person properties, mentions and who made a record stay in the instance). The check (`lib/study-meta.ts`): at most 64 KB, five samples, 40 runs of 500 characters (1,200 per side), five options, 100 masks of 64 points, labels 200 characters; control, bidi and zero-width characters removed, unknown fields dropped, masks must lie on the picture, a picture must be an attachment of the template itself that really is a PNG, JPEG or WebP of at most 2 MB (others: shown without the picture, finding `study-meta-image`). A broken file gives the warning `study-meta-invalid` and no preview – the deck itself is unaffected; other problems `study-meta-partial`. The analysis carries `study {records, cards, reverse, types, samples, images}`. Rendering (`components/study-samples.tsx`): runs as React text, masks as SVG shapes with numeric attributes over the picture, no HTML and no style attributes; pictures only through `/api/templates/:slug/cards/:n` (the template's attachment by its bytes, `Content-Security-Policy: default-src 'none'`). Packages without the file (older Flowplans) show no sample cards; older marketplaces keep the file as part of the payload.
+
+### Themes
+
+A theme (`kind: "theme"`, since Flowplan 0.15.1; contract: `docs/specs/themes.md` in the Flowplan repository, chapter *Marketplace hand-over*) sets the design tokens of Flowplan's interface – colours for light and dark, three typefaces, type scale, density, corners, spacing – and a fixed list of layout switches. No CSS, no markup, no code. The package:
+
+```
+template.json        kind: "theme", category "other", minVersion ≥ 0.15.1, payload: "payload/theme.json"
+payload/theme.json   {format: "flowplan.theme", version: 1, name {de?, en}, description?, author?, tokens, switches}
+preview/1…4          the pictures Flowplan's publish dialog draws from the tokens (1600 × 1000, light left,
+                     dark right: components, home, a document, a database) – shown like every kind's previews
+```
+
+The check (`lib/ui-theme.ts`, a port of Flowplan's `lib/ui-theme.ts` – keep both in sync) refuses what Flowplan's import refuses, so a published theme always installs: `payload/theme.json` at most 16 KB of UTF-8 JSON; only known keys; colours `#rrggbb` or `oklch(L C H)`; typefaces from Flowplan's bundled list only (no `custom:` uploads); numbers in their ranges; text, secondary and muted text at least 4.5 : 1 on bg, surface and sidebar in both modes; no other file under `payload/`. Errors: `payload-path`, `payload-extra`, `payload-too-large`, `theme-invalid`, `theme-contrast`; a `minVersion` below 0.15.1 is a warning (`theme-min-version`) and stored as 0.15.1. The analysis carries `theme {name, fonts, switches}` (the switches that differ from Flowplan's own layout). *In Flowplan öffnen* sends the usual message with `kind: "theme"`; Flowplan installs it as a theme to choose in Settings → Themes.
 
 ### Statuses
 
@@ -211,7 +226,7 @@ npm run demo -- --fresh   # start over; --prod serves the last `npm run build`
 npm run typecheck && npm test && npm run build
 ```
 
-Demo mode: three authors, templates of every kind (nine published, one of them a flashcard deck, one submitted, one with changes requested), one open report, a "Demo: sign in as the demo author" button and the admin token `demo-admin-token` (unless `MARKETPLACE_ADMIN_TOKEN` is set). Without SMTP the sign-in link is shown on the page.
+Demo mode: three authors, templates of every kind (ten published, one of them a flashcard deck, one submitted, one with changes requested), one open report, a "Demo: sign in as the demo author" button and the admin token `demo-admin-token` (unless `MARKETPLACE_ADMIN_TOKEN` is set). Without SMTP the sign-in link is shown on the page.
 
 ```bash
 curl -H 'Authorization: Bearer demo-admin-token' http://localhost:3000/api/admin/submissions

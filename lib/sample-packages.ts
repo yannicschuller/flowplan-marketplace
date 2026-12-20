@@ -166,6 +166,29 @@ export function whiteboardPayload(name: string, items: Record<string, unknown>[]
 export function appearancePayload(theme: Record<string, unknown>) {
   return { path: "payload/theme.json", bytes: Buffer.from(JSON.stringify({ theme }, null, 2)) };
 }
+// A theme (flowplan.theme v1, lib/ui-theme.ts): Flowplan's built-in "Klar / Clear".
+export const SAMPLE_THEME = {
+  format: "flowplan.theme",
+  version: 1,
+  name: { de: "Klar", en: "Clear" },
+  description: { de: "Neutral und ruhig: weißes Blatt, ein Blau, große Schrift.", en: "Neutral and calm: a white sheet, one blue, large type." },
+  author: { name: "Flowplan" },
+  tokens: {
+    colors: {
+      light: { bg: "#ffffff", surface: "#f6f5f4", sidebar: "#f8f8f7", hover: "#efefee", border: "#e6e6e6", text: "#252522", secondary: "#514f4b", muted: "#696660", accent: "#0069c4" },
+      dark: { bg: "#202020", surface: "#262626", sidebar: "#252525", hover: "#313131", border: "#383838", text: "#f0efed", secondary: "#c4c1bd", muted: "#a39f99", accent: "#62aef0" },
+    },
+    fonts: { ui: "system" },
+    type: { base: 16, sidebar: 14, section: 18, doc: 16, docLeading: 1.5, title: 40, titleWeight: 700, titleTracking: -0.025 },
+    density: { sidebarRow: 30, control: 32 },
+    radius: { panel: 10, control: 7 },
+    spacing: 1,
+  },
+  switches: { sidebarLayout: "notion", quietActiveRow: true, formattingToolbar: "on-demand", viewTools: "icons", topbar: "quiet" },
+};
+export function themePayload(theme: unknown = SAMPLE_THEME) {
+  return { path: "payload/theme.json", bytes: Buffer.from(typeof theme === "string" ? theme : `${JSON.stringify(theme, null, 2)}\n`) };
+}
 export function linkRulesPayload(rules: { name: string; pattern: string; template: string }[]) {
   return { path: "payload/link-rules.json", bytes: Buffer.from(JSON.stringify({ rules: rules.map((r) => ({ ...r, enabled: true })) }, null, 2)) };
 }
@@ -242,6 +265,20 @@ export function previewImage(kind: Kind, accent: string, variant = 0): Buffer {
       c.rect(body.x, body.y + 240, 200, 48, a, 12).rect(body.x + 24, body.y + 258, 150, 12, hex("#ffffff"), 6);
       c.rect(body.x + 230, body.y + 240, 200, 48, hex("#e4e0d6"), 12).rect(body.x + 254, body.y + 258, 150, 12, hex("#8e8a98"), 6);
       for (let i = 0; i < 3; i++) c.rect(body.x, body.y + 320 + i * 26, 600 - i * 120, 12, INK, 6);
+      break;
+    }
+    case "theme": {
+      // Light on the left, dark on the right, as Flowplan's pictures.
+      c.rect(body.x + 370, body.y - 10, 380, 400, hex("#202020"), 14);
+      for (const [x, ink, paper] of [
+        [body.x, hex("#252522"), hex("#f6f5f4")],
+        [body.x + 400, hex("#f0efed"), hex("#262626")],
+      ] as [number, Rgb, Rgb][]) {
+        c.rect(x, body.y + 10, 220, 22, ink, 6);
+        c.rect(x, body.y + 60, 320, 110, paper, 12).rect(x + 20, body.y + 84, 200, 12, ink, 6).rect(x + 20, body.y + 110, 260, 10, INK, 5);
+        c.rect(x, body.y + 200, 130, 40, a, 7).rect(x + 150, body.y + 200, 130, 40, paper, 7);
+        for (let i = 0; i < 3; i++) c.rect(x, body.y + 270 + i * 26, 300 - i * 60, 10, INK, 5);
+      }
       break;
     }
     case "link-rules":

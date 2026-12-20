@@ -6,7 +6,7 @@ import { all, newId, now, one, run, transaction } from "./db";
 import { CATEGORIES, LANGUAGES, LICENSES, type Kind } from "./catalog";
 import { HttpError } from "./http";
 import { slugify, type User } from "./auth";
-import { buildPackage, forSubmission, inspectPackage, LIMITS, versionPattern, type Analysis, type Finding, type Inspection } from "./package";
+import { buildPackage, forSubmission, inspectPackage, LIMITS, minVersionFor, versionPattern, type Analysis, type Finding, type Inspection } from "./package";
 import { readPackage, savePackage, savePreviews } from "./storage";
 import { PENDING, transition, type Status } from "./status";
 import { hit } from "./rate-limit";
@@ -183,7 +183,7 @@ export const versionFields = (form: SubmissionForm, inspection: Inspection, byte
     description_en: form.descriptionEn,
     category: form.category,
     tags: JSON.stringify(form.tags),
-    min_version: form.minVersion,
+    min_version: minVersionFor(inspection.manifest!.kind, form.minVersion),
     language: form.language,
     license: form.license,
     changelog: form.changelog,
