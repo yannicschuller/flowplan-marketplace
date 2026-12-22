@@ -135,7 +135,7 @@ test("admin edits: `titles` sets them, a new `title` alone replaces them, the se
 
 test("migration 6 fills the titles from stored manifests, and running it is safe", () => {
   const conn = new DatabaseSync(":memory:");
-  assert.equal(SCHEMA_VERSION, 6);
+  assert.equal(SCHEMA_VERSION, 7);
   migrate(conn);
   // Versions as a schema-5 database holds them: with titles in template.json, without, broken.
   conn.exec(`INSERT INTO users(id,handle,name,created_at) VALUES('u','u','U',0);
@@ -145,7 +145,7 @@ test("migration 6 fills the titles from stored manifests, and running it is safe
             ('b','t',2,'published','Notizen','meetings','0.9.4','de','CC0-1.0','{"title":"Notizen"}',1,'x',0,0),
             ('c','t',3,'published','Kaputt','meetings','0.9.4','de','CC0-1.0','not json',1,'x',0,0);`);
   // Back to schema 5 with the columns as a fresh ALTER would leave them, then migrate again.
-  conn.exec("ALTER TABLE versions DROP COLUMN title_de; ALTER TABLE versions DROP COLUMN title_en; PRAGMA user_version = 5");
+  conn.exec("ALTER TABLE versions DROP COLUMN title_de; ALTER TABLE versions DROP COLUMN title_en; DROP TABLE retired_slugs; PRAGMA user_version = 5");
   migrate(conn);
   const rows = conn.prepare("SELECT id,title_de,title_en FROM versions ORDER BY id").all();
   assert.deepEqual(
@@ -157,7 +157,7 @@ test("migration 6 fills the titles from stored manifests, and running it is safe
     ],
   );
   migrate(conn);
-  assert.equal((conn.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, 6);
+  assert.equal((conn.prepare("PRAGMA user_version").get() as { user_version: number }).user_version, SCHEMA_VERSION);
   conn.close();
 });
 

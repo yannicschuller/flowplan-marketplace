@@ -137,6 +137,10 @@ const MIGRATIONS: string[] = [
      title_de = COALESCE(TRIM(json_extract(manifest, '$.titles.de')), ''),
      title_en = COALESCE(TRIM(json_extract(manifest, '$.titles.en')), '')
    WHERE json_valid(manifest) AND json_type(manifest, '$.titles') = 'object';`,
+  // 7: addresses of Flowlets whose author deleted the account. Installed
+  // copies recognise an update by the address and the publisher's handle, so
+  // nobody else may ever publish under them (lib/store.ts slugInUse).
+  `CREATE TABLE retired_slugs (slug TEXT PRIMARY KEY, retired_at INTEGER NOT NULL);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

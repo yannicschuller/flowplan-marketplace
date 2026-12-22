@@ -17,10 +17,11 @@ import { resignFlowlets } from "../lib/flowlet-publish";
 import { keyId, signedMessage } from "../lib/flowlet-sign";
 import { scanPackage } from "../lib/security-scan";
 import { seedOfficial } from "../lib/official";
-import { downloadable, publicTemplate } from "../lib/store";
+import { downloadable, publicTemplate, slugInUse, uniqueSlug } from "../lib/store";
 import { readPackage } from "../lib/storage";
 import { readZip, writeZip } from "../lib/zip";
 import { one, run } from "../lib/db";
+import { deleteAccount } from "../lib/account";
 import { flowletZip } from "../lib/sample-packages";
 import { docPackage, flowletPackage } from "./fixtures";
 import { author, submitVia } from "./flow";
@@ -306,4 +307,13 @@ test("stats name the public key for Flowplan, never the private one", async () =
   assert.equal(data.flowletSigning.keyId, keyId(key.publicKey));
   assert.deepEqual(createPublicKey({ key: Buffer.from(data.flowletSigning.publicKey, "base64"), format: "der", type: "spki" }).export({ type: "spki", format: "pem" }), key.publicKey.export({ type: "spki", format: "pem" }));
   assert.ok(!JSON.stringify(data).includes(key.env));
+});
+
+test("the address of a published Flowlet stays taken after its author's account is gone", async () => {
+  const { templateId } = await publish({}, "Retired list");
+  const t = one<{ slug: string; author_id: string }>("SELECT slug,author_id FROM templates WHERE id=?", templateId)!;
+  await deleteAccount(one("SELECT * FROM users WHERE id=?", t.author_id)! as Parameters<typeof deleteAccount>[0], { actor: "test", audit });
+  assert.equal(one("SELECT 1 FROM templates WHERE id=?", templateId), undefined);
+  assert.ok(slugInUse(t.slug));
+  assert.notEqual(uniqueSlug("Retired list"), t.slug, "nobody else gets it");
 });

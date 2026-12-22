@@ -6,7 +6,7 @@
 // template that no longer exists has nothing left to act on). The audit log
 // keeps its entries, but the author's name, handle and e-mail address in them
 // become "gelöschtes Konto". The built-in author "Flowplan" can't be deleted.
-import { all, one, run, transaction } from "./db";
+import { all, now, one, run, transaction } from "./db";
 import { HttpError } from "./http";
 import { sha256 } from "./secret";
 import { removeVersionFiles } from "./storage";
@@ -71,6 +71,9 @@ export async function deleteAccount(
     }
     for (const id of templateIds) summary.reports += Number(run("DELETE FROM reports WHERE template_id=?", id).changes);
     for (const id of templateIds) run("DELETE FROM versions WHERE template_id=?", id);
+    // A Flowlet's address stays taken: a later "update" under it would reach
+    // the workspaces that installed this one.
+    run("INSERT OR IGNORE INTO retired_slugs(slug,retired_at) SELECT slug,? FROM templates WHERE author_id=? AND kind='flowlet' AND published_at IS NOT NULL", now(), fresh.id);
     run("DELETE FROM templates WHERE author_id=?", fresh.id);
     run("DELETE FROM sessions WHERE user_id=?", fresh.id);
     if (email) {

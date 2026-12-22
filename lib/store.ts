@@ -133,10 +133,12 @@ export function parseAuthorForm(input: unknown): SubmissionForm {
 }
 
 // A slug is taken by a template's current address or by an old address that
-// still redirects (to another template than `except`).
+// still redirects (to another template than `except`), or for good by a
+// deleted Flowlet.
 export function slugInUse(slug: string, except = "") {
   return !!(
-    one("SELECT 1 FROM templates WHERE slug=? AND id<>?", slug, except) || one("SELECT 1 FROM slug_redirects WHERE slug=? AND template_id<>?", slug, except)
+    one("SELECT 1 FROM templates WHERE slug=? AND id<>?", slug, except) || one("SELECT 1 FROM slug_redirects WHERE slug=? AND template_id<>?", slug, except) ||
+    one("SELECT 1 FROM retired_slugs WHERE slug=?", slug)
   );
 }
 export function uniqueSlug(title: string) {

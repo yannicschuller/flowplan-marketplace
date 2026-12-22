@@ -70,7 +70,7 @@ flowplan-flowlet/1
 <author handle>
 ```
 
-`hash` is the SHA-256 over the files sorted by path, each as `path`, `0x00`, its length in decimal, `0x00`, its bytes. `template.json` carries it as `marketplace.flowlet {hash, key, signature}` (`key`: the first 16 hex digits of the SHA-256 of the public key, only to tell keys apart). The address of a published Flowlet can't be changed (`409 flowlet_slug_fixed`), because installed copies recognise their updates by it.
+`hash` is the SHA-256 over the files sorted by path, each as `path`, `0x00`, its length in decimal, `0x00`, its bytes. `template.json` carries it as `marketplace.flowlet {hash, key, signature}` (`key`: the first 16 hex digits of the SHA-256 of the public key, only to tell keys apart). The address of a published Flowlet can't be changed (`409 flowlet_slug_fixed`), because installed copies recognise their updates by it. It stays taken after the author deleted the account (`retired_slugs`), so nobody else can publish an update to those copies.
 
 **The key** is `MARKETPLACE_FLOWLET_KEY`. Without it Flowlets can be submitted but not published (`503 signing_off`): closed, not open. Make a pair on your own machine:
 
