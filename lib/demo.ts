@@ -5,7 +5,7 @@ import { one, run } from "./db";
 import { createUser, type User } from "./auth";
 import { submit } from "./store";
 import { decide, setFeatured } from "./admin";
-import { appearancePayload, buildSamplePackage, databasePayload, deckPayload, documentPayload, flowletPayload, linkRulesPayload, previewImage, whiteboardPayload, workflowPayload, type PackageSpec } from "./sample-packages";
+import { appearancePayload, buildSamplePackage, databasePayload, deckPayload, documentPayload, flowletPayload, linkRulesPayload, previewImage, themePayload, whiteboardPayload, workflowPayload, type PackageSpec } from "./sample-packages";
 import { createReport } from "./reports";
 
 type Demo = { author: "demo" | "jonas" | "mei"; spec: PackageSpec; form?: Record<string, unknown>; status: "published" | "submitted" | "changes_requested"; downloads?: number; opens?: number; message?: string };
@@ -241,6 +241,24 @@ const demos = (): Demo[] => [
       minVersion: "0.16.0",
       payload: [flowletPayload({ grants: ["records.read", "records.subscribe", "records.update", "network:https://api.example.org"] })],
       previews: [previewImage("flowlet", ACCENT, 0)],
+    },
+  },
+  {
+    author: "mei",
+    status: "published",
+    downloads: 97,
+    opens: 81,
+    spec: {
+      kind: "theme",
+      title: "Klar",
+      titles: { de: "Klar", en: "Clear" },
+      summary: { de: "Weißes Blatt, ein Blau, große Schrift und eine schlichte Seitenleiste.", en: "A white sheet, one blue, large type and a plain sidebar." },
+      category: "other",
+      tags: ["theme", "ruhig"],
+      language: "multi",
+      minVersion: "0.16.0",
+      payload: [themePayload()],
+      previews: [previewImage("theme", "#0069c4", 0)],
     },
   },
   {

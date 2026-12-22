@@ -1,6 +1,6 @@
 # Terms of use
 
-Last updated: 22 December 2026
+Last updated: 23 December 2026
 
 These terms apply to the use of the Flowplan Marketplace at marketplace.flowplan.org (the "Marketplace"). It is operated by the provider named in the [legal notice](https://flowplan.org/impressum) ("we"). The Marketplace is free of charge.
 

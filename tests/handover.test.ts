@@ -34,6 +34,11 @@ test("§3 instance ready and the template message", () => {
   assert.equal(m.type, "flowplan-marketplace-template");
   assert.equal(m.bytes, bytes);
   assert.throws(() => templateMessage({ id: "t1", version: 2, bytes, sha256: "nope" }));
+  // A theme travels like every kind: same shape, kind "theme" (docs/specs/themes.md of the Flowplan server).
+  const extras = { slug: "clear", title: "Clear", kind: "theme", author: "Mei", license: "CC0-1.0", url: "https://marketplace.example/t/clear" };
+  const theme = templateMessage({ id: "t1", version: 2, bytes, sha256: "a".repeat(64), ...extras });
+  assert.deepEqual(Object.keys(theme).sort(), ["author", "bytes", "id", "kind", "license", "sha256", "slug", "title", "type", "url", "version"]);
+  assert.equal(theme.kind, "theme");
 });
 
 test("§3 instance address: https, http only for private hosts", () => {

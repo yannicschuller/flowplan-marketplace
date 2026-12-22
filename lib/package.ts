@@ -17,6 +17,7 @@ import { checkFlowlet, type FlowletAnalysis } from "./flowlet-bundle";
 import { signFlowlet, type FlowletSignature } from "./flowlet-sign";
 import { compareVersions } from "./handover";
 import { readStudyMeta, studyAnalysis, withImages, STUDY_META_PATH, type StudyAnalysis } from "./study-meta";
+import { ThemeError, THEME_PAYLOAD, THEME_SINCE, changedSwitches, validateTheme } from "./ui-theme";
 
 export const PACKAGE_FORMAT = "flowplan-marketplace-1";
 export const PACKAGE_EXTENSION = ".flowplan-template";
@@ -80,6 +81,8 @@ export type Analysis = {
   study?: StudyAnalysis;
   // A Flowlet: its files, grants and network domains (lib/flowlet-bundle.ts).
   flowlet?: FlowletAnalysis;
+  // A theme: its name, the typefaces it names and the layout switches it changes.
+  theme?: { name: { de?: string; en: string }; fonts: string[]; switches: string[] };
 };
 export type Preview = { n: number; type: ImageType; bytes: Buffer };
 export type Inspection = {
@@ -426,6 +429,54 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
       }
       return;
     }
+    case "theme": {
+      // payload/theme.json and nothing else under payload/ (docs/specs/themes.md
+      // of the Flowplan server, "Marketplace hand-over"); the same strict
+      // check as Flowplan's import (lib/ui-theme.ts).
+      if (at !== THEME_PAYLOAD) bad("payload-path", `Ein Theme liegt in „${THEME_PAYLOAD}“.`, `A theme lives in "${THEME_PAYLOAD}".`);
+      for (const name of entries.keys())
+        if (name.startsWith("payload/") && name !== at)
+          findings.push(finding("error", "payload-extra", "Ein Theme-Paket enthält unter payload/ nur theme.json.", "A theme package holds only theme.json under payload/.", name));
+      if ((compareVersions(manifest.minVersion, THEME_SINCE) ?? 0) < 0)
+        findings.push(finding("warning", "theme-min-version", `Themes gibt es ab Flowplan ${THEME_SINCE} – minVersion ist älter.`, `Themes need Flowplan ${THEME_SINCE} – minVersion is older.`, "minVersion"));
+      try {
+        const theme = validateTheme(payload);
+        analysis.theme = {
+          name: { ...(theme.name.de ? { de: theme.name.de } : {}), en: theme.name.en ?? "" },
+          fonts: [...new Set(Object.values(theme.tokens.fonts ?? {}).filter((x): x is string => !!x))],
+          switches: changedSwitches(theme),
+        };
+      } catch (error) {
+        if (!(error instanceof ThemeError)) throw error;
+        // Every pair with its ratio; swapped modes have the contrast, but the wrong way round.
+        const faint = error.problems.filter((p) => !p.reversed);
+        const reversed = faint.length < error.problems.length;
+        const texts: Record<ThemeError["code"], [string, string]> = {
+          "too-large": ["Das Theme ist größer als 16 KB.", "The theme is larger than 16 KB."],
+          encoding: ["Das Theme ist kein UTF-8-Text.", "The theme is not UTF-8 text."],
+          json: ["Das Theme ist kein gültiges JSON.", "The theme is not valid JSON."],
+          format: ["Keine Theme-Datei (flowplan.theme).", "Not a theme file (flowplan.theme)."],
+          invalid: [`Das Theme ist ungültig (${error.where || "theme.json"}).`, `The theme is invalid (${error.where || "theme.json"}).`],
+          "custom-font": [
+            `Das Theme nennt eine hochgeladene Schrift (${error.where}) – im Marketplace gehen nur Flowplans mitgelieferte Schriften.`,
+            `The theme names an uploaded typeface (${error.where}) – the marketplace only takes Flowplan's bundled typefaces.`,
+          ],
+          contrast: [
+            [
+              faint.length ? `Der Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1): ${faint.map((p) => `${p.role} auf ${p.on} (${p.mode === "light" ? "hell" : "dunkel"}) ${p.ratio} : 1`).join(", ")}.` : "",
+              reversed ? "Hell braucht dunklen Text auf hellen Flächen, Dunkel hellen Text auf dunklen." : "",
+            ].filter(Boolean).join(" "),
+            [
+              faint.length ? `The text would be hard to read (contrast below 4.5:1): ${faint.map((p) => `${p.role} on ${p.on} (${p.mode}) ${p.ratio}:1`).join(", ")}.` : "",
+              reversed ? "Light needs dark text on light surfaces, dark light text on dark ones." : "",
+            ].filter(Boolean).join(" "),
+          ],
+        };
+        const [de, en] = texts[error.code];
+        bad(error.code === "contrast" ? "theme-contrast" : error.code === "too-large" ? "payload-too-large" : "theme-invalid", de, en);
+      }
+      return;
+    }
   }
 }
 
@@ -493,11 +544,15 @@ export function analyzeWorkflow(nodes: unknown[], whole: unknown): WorkflowAnaly
 
 // ---- Writing the stored package ----
 
-// The first Flowplan that installs Flowlets from the marketplace; a lower
-// "minVersion" is raised to it, whatever the form says.
+// The oldest Flowplan a template may name: themes and Flowlets need one that
+// knows the kind, whatever the form says (older instances would refuse the
+// package without the version warning of "In Flowplan öffnen").
 export const FLOWLET_SINCE = "0.16.0";
-export const flowletMinVersion = (kind: string, minVersion: string) =>
-  kind === "flowlet" && (compareVersions(minVersion, FLOWLET_SINCE) ?? -1) < 0 ? FLOWLET_SINCE : minVersion;
+const KIND_SINCE: Record<string, string> = { theme: THEME_SINCE, flowlet: FLOWLET_SINCE };
+export const minVersionFor = (kind: string, minVersion: string) => {
+  const since = KIND_SINCE[kind];
+  return since && (compareVersions(minVersion, since) ?? -1) < 0 ? since : minVersion;
+};
 
 export type StoredMeta = {
   title: string;
@@ -530,7 +585,7 @@ export function buildPackage(inspection: Inspection, meta: StoredMeta, publish =
     ...(meta.description.de.trim() || meta.description.en.trim() ? { description: drop(meta.description) } : {}),
     category: meta.category,
     tags: meta.tags,
-    minVersion: flowletMinVersion(m.kind, meta.minVersion),
+    minVersion: minVersionFor(m.kind, meta.minVersion),
     language: meta.language,
     payload: m.payload,
     license: meta.license,

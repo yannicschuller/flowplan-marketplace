@@ -22,6 +22,7 @@ import { TextDecoder } from "node:util";
 import { BIDI, INVISIBLE, confusableShare, findPersonal, findSecrets, findUrls, hostClass, mixedScriptWords, promptRisks } from "./security-patterns";
 import { ARCHIVES, EXECUTABLES, EXECUTABLE_NAME, LEGACY_OFFICE_NAME, MACRO_NAME, imageSize, inspectFont, pdfRisks, sniffFile, svgRisks, zipNames } from "./security-files";
 import { checkPatterns, type RegexFlag } from "./regex-safety";
+import { THEME_KEYS as THEME_FILE_KEYS, ThemeError, changedSwitches, validateTheme } from "./ui-theme";
 import { scanFlowlet } from "./flowlet-scan";
 
 export const SCANNER_VERSION = "1.2.0";
@@ -666,6 +667,51 @@ async function scanLinkRules(ctx: Context, data: unknown) {
   });
 }
 
+// A theme (kind "theme", flowplan.theme): only the keys Flowplan knows –
+// an unknown key blocks, whatever its name – and in no string anything that
+// looks like CSS, markup or an address. Then the same strict check as
+// Flowplan's import (lib/ui-theme.ts).
+const THEME_CSS_LIKE = /[<{}]|url\s*\(|expression\s*\(|@import|\/\*|\\[0-9a-f]{1,6}/i;
+const THEME_URL_LIKE = /\b[a-z][a-z0-9+.-]{1,20}:\/\/|\bwww\.[a-z0-9-]+\.[a-z]|\b(?:javascript|vbscript):/i;
+
+function scanTheme(ctx: Context, bytes: Buffer, data: unknown) {
+  const { f } = ctx;
+  const at = ctx.payload;
+  checkStrings(data, at, f);
+  const pointer = (path: string[]) => `${at}#/${path.map((k) => k.replace(/~/g, "~0").replace(/\//g, "~1")).join("/")}`;
+  const walk = (value: unknown, known: Record<string, unknown> | true, path: string[], depth: number) => {
+    if (depth > 8) return;
+    if (typeof value === "string") {
+      if (THEME_CSS_LIKE.test(value))
+        f.add("block", "theme-raw-css", pointer(path), "Wert sieht aus wie CSS oder Markup – ein Theme enthält nur Farben, Zahlen, Schriftnamen und Texte.", "Value looks like CSS or markup – a theme holds only colours, numbers, typeface names and texts.");
+      if (THEME_URL_LIKE.test(value)) f.add("block", "theme-url", pointer(path), "Adresse im Theme – ein Theme lädt nichts aus dem Netz.", "Address in the theme – a theme loads nothing from the net.");
+      return;
+    }
+    if (Array.isArray(value)) return value.forEach((v, i) => walk(v, true, [...path, String(i)], depth + 1));
+    if (!value || typeof value !== "object") return;
+    for (const [k, v] of Object.entries(value)) {
+      const next = known === true ? undefined : Object.hasOwn(known, k) ? (known[k] as Record<string, unknown> | true) : undefined;
+      if (next === undefined) f.add("block", "theme-unknown-field", pointer([...path, k]), "Unbekanntes Feld im Theme – Flowplan kennt es nicht.", "Unknown field in the theme – Flowplan doesn't know it.", k.slice(0, 40));
+      walk(v, next ?? true, [...path, k], depth + 1);
+    }
+  };
+  if (!data || typeof data !== "object" || Array.isArray(data)) return f.add("block", "theme-invalid", at, "Keine Theme-Datei (flowplan.theme).", "Not a theme file (flowplan.theme).");
+  walk(data, THEME_FILE_KEYS, [], 0);
+  try {
+    const theme = validateTheme(bytes);
+    const switches = changedSwitches(theme);
+    if (switches.length) f.add("info", "theme-switches", at, "Ändert das Layout", "Changes the layout", switches.join(", "));
+  } catch (error) {
+    if (!(error instanceof ThemeError)) throw error;
+    if (error.code === "contrast")
+      f.add("warn", "theme-contrast", at, "Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1 oder Hell und Dunkel vertauscht) – Flowplan nimmt das Theme nicht an.", "Text would be hard to read (contrast below 4.5:1, or light and dark swapped) – Flowplan refuses the theme.");
+    else if (error.code === "custom-font")
+      f.add("block", "theme-custom-font", `${at}#/${error.where.replace(/\./g, "/")}`, "Hochgeladene Schrift (custom:…) – ein Theme darf nur Flowplans mitgelieferte Schriften nennen.", "Uploaded typeface (custom:…) – a theme may only name Flowplan's bundled typefaces.");
+    else
+      f.add("block", "theme-invalid", error.where ? `${at}#/${error.where.replace(/\./g, "/")}` : at, "Das Theme besteht Flowplans Prüfung nicht (Format, Farben, Schriften, Wertebereiche, 16 KB).", "The theme fails Flowplan's check (format, colours, typefaces, ranges, 16 KB).");
+  }
+}
+
 // ---- The scan ----
 
 export function verdictOf(findings: { severity: SecuritySeverity }[]): Verdict {
@@ -721,6 +767,11 @@ export async function scanPackage(input: Uint8Array, options: { regexLimitMs?: n
     if (name === "template.json") continue;
     if (/^preview\/[1-9]\.(?:webp|png|jpe?g)$/i.test(name)) {
       checkFile(data, name, name, f, { expected: ["webp", "png", "jpeg"] });
+      continue;
+    }
+    if (kind === "theme" && name.startsWith("payload/") && name !== payload) {
+      f.add("block", "theme-extra-file", name, "Datei neben theme.json – ein Theme bringt nur seine Tokens mit (keine Schriften, Bilder oder Stylesheets).", "File next to theme.json – a theme brings only its tokens (no fonts, pictures or style sheets).");
+      checkFile(data, name, name, f);
       continue;
     }
     if (!name.startsWith("payload/")) {
@@ -789,6 +840,11 @@ export async function scanPackage(input: Uint8Array, options: { regexLimitMs?: n
       // Pages, scripts and styles belong here; anything else, and a program under such a name, is looked at by its bytes.
       for (const e of inner) if (e.data && (!/\.(?:html?|m?js|css|json|map|md|txt)$/i.test(e.name) || EXECUTABLES.has(sniffFile(e.data)) || ARCHIVES.has(sniffFile(e.data)))) checkFile(e.data, e.name, `${payload}!${e.name}`, f);
       await scanFlowlet(payloadBytes, payload, (severity, code, at, de, en, sample) => f.add(severity, code, at, de, en, sample));
+      break;
+    }
+    case "theme": {
+      const data = decodeJson(payloadBytes, payload, f);
+      if (data !== undefined) scanTheme(ctx, payloadBytes, data);
       break;
     }
     default:

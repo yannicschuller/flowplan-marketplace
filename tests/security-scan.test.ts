@@ -11,7 +11,7 @@ import { scanPackage, verdictOf, type SecurityReport } from "../lib/security-sca
 import { checkPatterns, regexHeuristics } from "../lib/regex-safety";
 import { appearancePayload, buildSamplePackage, databasePayload, documentPayload, flowplanTemplateZip, linkRulesPayload, whiteboardPayload, workflowPayload } from "../lib/sample-packages";
 import { writeZip } from "../lib/zip";
-import { allKindPackages, docPackage } from "./fixtures";
+import { allKindPackages, docPackage, themePackage, themeTokens } from "./fixtures";
 
 const codes = (r: SecurityReport) => r.findings.map((f) => f.code);
 const has = (r: SecurityReport, code: string, severity?: string) => {
@@ -458,4 +458,55 @@ test("findings name the place and explain in German and English", async () => {
   assert.match(f.en, /internal address/);
   const files = await scanPackage(docWithFiles([{ name: "x.svg", mime: "image/svg+xml", data: Buffer.from("<svg><script/></svg>") }]));
   assert.match(has(files, "svg-script").at, /^payload\/template\.zip!files\//);
+});
+
+// ---- Themes (kind "theme") ----
+
+test("theme: Flowplan's package is unbedenklich; the layout switches are listed", async () => {
+  const r = await scanPackage(themePackage());
+  assert.equal(r.verdict, "clean", JSON.stringify(r.findings));
+  assert.equal(r.kind, "theme");
+  assert.match(has(r, "theme-switches", "info").en, /sidebarLayout/);
+});
+
+test("theme: CSS, markup and addresses in any string block; so does an unknown key", async () => {
+  const edit = (fn: (t: any) => void) => {
+    const t = themeTokens();
+    fn(t);
+    return themePackage(t);
+  };
+  for (const text of ["body{display:none}", "x</style><script>alert(1)</script>", "background: url(x.png)", "@import 'x'", "width: expression(alert(1))", "a /* b */", "\\0041"])
+    has(await scanPackage(edit((t) => (t.description.en = text))), "theme-raw-css", "block");
+  for (const text of ["https://evil.example/x.css", "see www.evil.example", "javascript:alert(1)", "ftp://files.example/a"])
+    has(await scanPackage(edit((t) => (t.name.de = text))), "theme-url", "block");
+  // In a colour value: refused by the check as well.
+  const injected = await scanPackage(edit((t) => (t.tokens.colors.light.bg = "#fff;background:url(https://x.example)")));
+  has(injected, "theme-raw-css", "block");
+  has(injected, "theme-url", "block");
+  assert.equal(has(injected, "theme-invalid", "block").at, "payload/theme.json#/tokens/colors/light/bg");
+  // Unknown keys block, whatever they are called and wherever they are.
+  for (const fn of [(t: any) => (t.css = "x"), (t: any) => (t.sparkle = true), (t: any) => (t.tokens.colors.light.glow = "#ffffff"), (t: any) => (t.switches.custom = "x"), (t: any) => (t.name.fr = "Clair")]) {
+    const r = await scanPackage(edit(fn));
+    has(r, "theme-unknown-field", "block");
+    assert.equal(r.verdict, "block");
+  }
+  // Text that only resembles nothing of that is fine.
+  assert.equal((await scanPackage(edit((t) => (t.description.en = "Calm – light & dark; 100% readable (4.5:1).")))).verdict, "clean");
+});
+
+test("theme: only theme.json, Flowplan's typefaces, readable text", async () => {
+  const extra = await scanPackage(themePackage(undefined, { extra: [["payload/style.css", Buffer.from("body{}")]] }));
+  has(extra, "theme-extra-file", "block");
+  const custom = themeTokens();
+  custom.tokens.fonts.ui = "custom:0f0e0d0c-0b0a-4908-8706-050403020100";
+  assert.equal(has(await scanPackage(themePackage(custom)), "theme-custom-font", "block").at, "payload/theme.json#/tokens/fonts/ui");
+  const range = themeTokens();
+  range.tokens.type.base = 40;
+  has(await scanPackage(themePackage(range)), "theme-invalid", "block");
+  const unreadable = themeTokens();
+  unreadable.tokens.colors.dark.text = "#2a2a2a";
+  const r = await scanPackage(themePackage(unreadable));
+  has(r, "theme-contrast", "warn");
+  assert.equal(r.verdict, "review");
+  has(await scanPackage(themePackage("[1, 2]")), "theme-invalid", "block");
 });

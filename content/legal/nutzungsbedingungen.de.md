@@ -1,6 +1,6 @@
 # Nutzungsbedingungen
 
-Stand: 22. Dezember 2026
+Stand: 23. Dezember 2026
 
 Diese Bedingungen gelten für die Nutzung des Flowplan Marketplace unter marketplace.flowplan.org („Marketplace“). Betreiber ist der im [Impressum](https://flowplan.org/impressum) genannte Anbieter („wir“). Der Marketplace ist kostenlos.
 
