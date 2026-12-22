@@ -1,12 +1,12 @@
 # Nutzungsbedingungen
 
-Stand: 12. November 2026
+Stand: 22. Dezember 2026
 
 Diese Bedingungen gelten für die Nutzung des Flowplan Marketplace unter marketplace.flowplan.org („Marketplace“). Betreiber ist der im [Impressum](https://flowplan.org/impressum) genannte Anbieter („wir“). Der Marketplace ist kostenlos.
 
 ## 1. Was der Marketplace ist
 
-Im Marketplace teilen Menschen Vorlagen für Flowplan: Dokumente, Datenbanken, Workflows, Whiteboards, Erscheinungsbilder und Regeln für automatische Links. Ein Teil der Vorlagen stammt von uns („Offiziell“), die übrigen von der Community. Ansehen, Herunterladen und das Öffnen in deiner eigenen Flowplan-Instanz gehen ohne Konto. Zum Einreichen brauchst du ein Konto.
+Im Marketplace teilen Menschen Vorlagen für Flowplan: Dokumente, Datenbanken, Workflows, Whiteboards, Erscheinungsbilder, Regeln für automatische Links und Flowlets. Flowlets sind kleine Programme, die als Block in Flowplan laufen. Was in diesen Bedingungen über Vorlagen steht, gilt auch für sie. Ein Teil der Vorlagen stammt von uns („Offiziell“), die übrigen von der Community. Ansehen, Herunterladen und das Öffnen in deiner eigenen Flowplan-Instanz gehen ohne Konto. Zum Einreichen brauchst du ein Konto.
 
 ## 2. Konto
 
@@ -23,6 +23,7 @@ Mit jeder Einreichung bestätigst du:
 - Die Vorlage enthält keine personenbezogenen Daten Dritter, keine Zugangsdaten, Passwörter, API-Schlüssel oder Tokens und keine vertraulichen Informationen.
 - Die Vorlage ist nicht rechtswidrig, nicht beleidigend, nicht diskriminierend und nicht irreführend. Sie enthält keine Werbung, kein Spam und nichts, was Schaden anrichten soll. Workflows dürfen zum Beispiel keine Daten heimlich an fremde Adressen senden.
 - Titel, Beschreibung und Vorschaubilder geben ehrlich wieder, was die Vorlage tut.
+- Bei Flowlets: Der Code ist lesbar und nicht verschleiert. Das Flowlet verlangt nur Berechtigungen, die es für seine Aufgabe braucht. Es sammelt keine Zugangsdaten und umgeht die Schutzmaßnahmen von Flowplan nicht. Tauscht es Daten mit Adressen im Internet aus, nennt die Beschreibung, welche Daten wohin gehen und wozu. Für fremden Code, den es enthält, hältst du dessen Lizenz ein.
 
 ## 4. Lizenz
 
@@ -37,6 +38,7 @@ Mit jeder Einreichung bestätigst du:
 - Wir dürfen Titel, Beschreibung, Kategorie, Schlagwörter, Adresse (Slug) und Vorschaubilder einer eingereichten oder veröffentlichten Vorlage anpassen, etwa um Fehler zu korrigieren, sie verständlicher zu machen oder sie besser auffindbar zu machen. Den Inhalt der Vorlage und ihre Lizenz ändern wir dabei nicht. Bei einer veröffentlichten Vorlage sagen wir dir per E-Mail, was wir geändert haben, und zeigen es unter „Meine Einreichungen“. Bist du mit einer Änderung nicht einverstanden, schreib uns oder zieh die Vorlage zurück.
 - Veröffentlichte Vorlagen können wir zurückziehen, zum Beispiel nach einer berechtigten Meldung, bei Verstößen gegen diese Bedingungen oder wenn eine Vorlage nicht mehr mit Flowplan funktioniert. Wir sagen dir per E-Mail, warum. Hat dein Konto keine E-Mail-Adresse (Anmeldung über GitHub), steht der Grund unter „Meine Einreichungen“.
 - Deine eigenen Einreichungen kannst du jederzeit zurückziehen.
+- Geben wir ein Flowlet frei, versehen wir das Paket mit einer digitalen Signatur. Sie belegt, dass die Dateien aus dem Marketplace stammen und seit der Freigabe nicht verändert wurden. Sie ist keine Garantie, dass das Flowlet fehlerfrei oder sicher ist. Die Adresse (Slug) eines veröffentlichten Flowlets bleibt bestehen, damit installierte Kopien ihre Updates finden. Sie wird auch nach dem Löschen nicht neu vergeben.
 
 ## 6. Melden
 
@@ -47,23 +49,30 @@ Wenn eine Vorlage gegen Rechte oder diese Bedingungen verstößt, nutze „Melde
 - Vorlagen aus dem Marketplace nutzt du auf eigene Verantwortung. Sieh dir vor allem Workflows an, bevor du sie aktivierst. Sie kommen pausiert und ohne Zugangsdaten in deiner Instanz an. Achte darauf, welche externen Dienste sie aufrufen und ob sie KI oder E-Mail nutzen.
 - Der Marketplace erfährt nicht, welche Flowplan-Instanz du nutzt. Vorlagen gehen direkt aus deinem Browser in deine Instanz.
 - Community-Vorlagen sind Inhalte der jeweiligen Autorinnen und Autoren, nicht unsere. Wir prüfen sie vor der Veröffentlichung, können aber nicht garantieren, dass sie fehlerfrei sind oder zu deinem Zweck passen.
+- Für Flowlets gilt zusätzlich Abschnitt 8.
 
-## 8. Verfügbarkeit
+## 8. Flowlets nutzen
+
+- Ein Flowlet ist ein Programm seiner Autorin oder seines Autors. Es läuft abgeschirmt in deiner Flowplan-Instanz und kann nur, was du ihm erlaubst. Lies die Berechtigungen, bevor du zustimmst, vor allem, wenn es Datensätze ändern oder Daten mit dem Internet austauschen will.
+- Erlaubst du einem Flowlet den Austausch mit einer Adresse im Internet, gehen Daten direkt aus dem Browser dorthin. Für diesen Dienst ist sein Anbieter verantwortlich, nicht wir.
+- Ziehen wir ein Flowlet zurück, lässt es sich nicht mehr neu aus dem Marketplace installieren. Bereits installierte Kopien können wir nicht aus der Ferne abschalten. Das kannst du selbst, oder die Administration deiner Instanz kann das Flowlet sperren.
+
+## 9. Verfügbarkeit
 
 Wir betreiben den Marketplace ohne Gewähr für ständige Verfügbarkeit. Wir dürfen ihn ändern, einschränken oder einstellen. Bevor wir ihn einstellen, kündigen wir das an, damit du deine Vorlagen herunterladen kannst.
 
-## 9. Haftung
+## 10. Haftung
 
 Der Marketplace ist ein kostenloses Angebot.
 - **Unbeschränkte Haftung:** Wir haften unbeschränkt bei Vorsatz und grober Fahrlässigkeit, für Schäden an Leben, Körper oder Gesundheit und nach dem Produkthaftungsgesetz.
 - **Wesentliche Pflichten:** Verletzen wir leicht fahrlässig eine Pflicht, deren Erfüllung die Nutzung des Marketplace erst möglich macht, haften wir nur für den vorhersehbaren, typischen Schaden.
 - **Sonst:** Im Übrigen ist die Haftung für leichte Fahrlässigkeit ausgeschlossen.
 
-## 10. Änderungen dieser Bedingungen
+## 11. Änderungen dieser Bedingungen
 
 Wir können diese Bedingungen ändern, wenn sich der Marketplace oder die Rechtslage ändert. Über wesentliche Änderungen informieren wir Konten mit Einreichungen vorab per E-Mail. Wenn du nicht einverstanden bist, kannst du deine Vorlagen zurückziehen und dein Konto löschen.
 
-## 11. Schlussbestimmungen
+## 12. Schlussbestimmungen
 
 Es gilt deutsches Recht. Zwingende Verbraucherschutzvorschriften des Landes, in dem du wohnst, bleiben unberührt. Sollte eine Bestimmung unwirksam sein, bleiben die übrigen wirksam.
 
