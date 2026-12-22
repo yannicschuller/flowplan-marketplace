@@ -6,7 +6,7 @@ import { all, newId, now, one, run, transaction } from "./db";
 import { CATEGORIES, LANGUAGES, LICENSES, type Kind } from "./catalog";
 import { HttpError } from "./http";
 import { slugify, type User } from "./auth";
-import { buildPackage, forSubmission, inspectPackage, LIMITS, versionPattern, type Analysis, type Finding, type Inspection } from "./package";
+import { buildPackage, forSubmission, inspectPackage, LIMITS, minVersionFor, versionPattern, type Analysis, type Finding, type Inspection } from "./package";
 import { readPackage, savePackage, savePreviews } from "./storage";
 import { PENDING, transition, type Status } from "./status";
 import { hit } from "./rate-limit";
@@ -133,10 +133,12 @@ export function parseAuthorForm(input: unknown): SubmissionForm {
 }
 
 // A slug is taken by a template's current address or by an old address that
-// still redirects (to another template than `except`).
+// still redirects (to another template than `except`), or for good by a
+// deleted Flowlet.
 export function slugInUse(slug: string, except = "") {
   return !!(
-    one("SELECT 1 FROM templates WHERE slug=? AND id<>?", slug, except) || one("SELECT 1 FROM slug_redirects WHERE slug=? AND template_id<>?", slug, except)
+    one("SELECT 1 FROM templates WHERE slug=? AND id<>?", slug, except) || one("SELECT 1 FROM slug_redirects WHERE slug=? AND template_id<>?", slug, except) ||
+    one("SELECT 1 FROM retired_slugs WHERE slug=?", slug)
   );
 }
 export function uniqueSlug(title: string) {
@@ -154,7 +156,7 @@ export function movedSlug(slug: string): string | null {
 
 const templateUrl = (slug: string) => `${config.publicUrl()}/t/${slug}`;
 
-export function store(version: { id: string; number: number }, template: { id: string; slug: string }, user: User, inspection: Inspection, form: SubmissionForm) {
+export function store(version: { id: string; number: number }, template: { id: string; slug: string }, user: User, inspection: Inspection, form: SubmissionForm, publish = false) {
   const bytes = buildPackage(inspection, {
     title: form.title,
     titles: { de: form.titleDe, en: form.titleEn },
@@ -167,7 +169,7 @@ export function store(version: { id: string; number: number }, template: { id: s
     license: form.license,
     author: { name: user.name, handle: user.handle },
     marketplace: { id: template.id, slug: template.slug, version: version.number, url: templateUrl(template.slug) },
-  });
+  }, publish);
   savePackage(version.id, bytes);
   savePreviews(version.id, inspection.previews);
   return bytes;
@@ -183,7 +185,7 @@ export const versionFields = (form: SubmissionForm, inspection: Inspection, byte
     description_en: form.descriptionEn,
     category: form.category,
     tags: JSON.stringify(form.tags),
-    min_version: form.minVersion,
+    min_version: minVersionFor(inspection.manifest?.kind ?? "", form.minVersion),
     language: form.language,
     license: form.license,
     changelog: form.changelog,

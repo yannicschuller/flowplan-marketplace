@@ -13,7 +13,11 @@ import { IMAGE_MIME, claimedImageType, sniffFont, sniffImage, type ImageType } f
 import { containsHtml } from "./markdown";
 import { LIMITS } from "./limits";
 import { readWorkflowMeta, WORKFLOW_META_PATH } from "./workflow-meta";
+import { checkFlowlet, type FlowletAnalysis } from "./flowlet-bundle";
+import { signFlowlet, type FlowletSignature } from "./flowlet-sign";
+import { compareVersions } from "./handover";
 import { readStudyMeta, studyAnalysis, withImages, STUDY_META_PATH, type StudyAnalysis } from "./study-meta";
+import { ThemeError, THEME_PAYLOAD, THEME_SINCE, changedSwitches, validateTheme } from "./ui-theme";
 
 export const PACKAGE_FORMAT = "flowplan-marketplace-1";
 export const PACKAGE_EXTENSION = ".flowplan-template";
@@ -75,6 +79,10 @@ export type Analysis = {
   workflow?: WorkflowAnalysis;
   // A flashcard deck: payload/study-meta.json present and readable (numbers and sample cards for the preview).
   study?: StudyAnalysis;
+  // A Flowlet: its files, grants and network domains (lib/flowlet-bundle.ts).
+  flowlet?: FlowletAnalysis;
+  // A theme: its name, the typefaces it names and the layout switches it changes.
+  theme?: { name: { de?: string; en: string }; fonts: string[]; switches: string[] };
 };
 export type Preview = { n: number; type: ImageType; bytes: Buffer };
 export type Inspection = {
@@ -385,6 +393,17 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
       analysis.fonts = fonts;
       return;
     }
+    case "flowlet": {
+      const checked = await checkFlowlet(payload);
+      if ("error" in checked) return bad(checked.error.code, checked.error.de, checked.error.en);
+      analysis.flowlet = checked.analysis;
+      for (const name of entries.keys())
+        if (name.startsWith("payload/") && name !== at)
+          findings.push(finding("error", "flowlet-extra-file", "Datei neben dem Flowlet – alles gehört in seine ZIP-Datei.", "File next to the Flowlet – everything belongs into its ZIP file.", name));
+      if (checked.analysis.network.length)
+        findings.push(finding("info", "external-hosts", `Will Daten mit diesen Adressen austauschen: ${checked.analysis.network.join(", ")}`, `Wants to exchange data with these addresses: ${checked.analysis.network.join(", ")}`, at));
+      return;
+    }
     case "link-rules": {
       const parsed = parseJson(payload);
       if (!parsed.ok) return bad("payload-json", "Linkregeln sind kein gültiges JSON.", "Link rules are not valid JSON.");
@@ -407,6 +426,54 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
         }
         if (!/^(https?:\/\/|\/)/i.test(rule.template.trim()))
           findings.push(finding("warning", "rule-target", `Linkziel ist keine http(s)-Adresse: ${rule.template.slice(0, 60)}`, `Link target is not an http(s) address: ${rule.template.slice(0, 60)}`, at));
+      }
+      return;
+    }
+    case "theme": {
+      // payload/theme.json and nothing else under payload/ (docs/specs/themes.md
+      // of the Flowplan server, "Marketplace hand-over"); the same strict
+      // check as Flowplan's import (lib/ui-theme.ts).
+      if (at !== THEME_PAYLOAD) bad("payload-path", `Ein Theme liegt in „${THEME_PAYLOAD}“.`, `A theme lives in "${THEME_PAYLOAD}".`);
+      for (const name of entries.keys())
+        if (name.startsWith("payload/") && name !== at)
+          findings.push(finding("error", "payload-extra", "Ein Theme-Paket enthält unter payload/ nur theme.json.", "A theme package holds only theme.json under payload/.", name));
+      if ((compareVersions(manifest.minVersion, THEME_SINCE) ?? 0) < 0)
+        findings.push(finding("warning", "theme-min-version", `Themes gibt es ab Flowplan ${THEME_SINCE} – minVersion ist älter.`, `Themes need Flowplan ${THEME_SINCE} – minVersion is older.`, "minVersion"));
+      try {
+        const theme = validateTheme(payload);
+        analysis.theme = {
+          name: { ...(theme.name.de ? { de: theme.name.de } : {}), en: theme.name.en ?? "" },
+          fonts: [...new Set(Object.values(theme.tokens.fonts ?? {}).filter((x): x is string => !!x))],
+          switches: changedSwitches(theme),
+        };
+      } catch (error) {
+        if (!(error instanceof ThemeError)) throw error;
+        // Every pair with its ratio; swapped modes have the contrast, but the wrong way round.
+        const faint = error.problems.filter((p) => !p.reversed);
+        const reversed = faint.length < error.problems.length;
+        const texts: Record<ThemeError["code"], [string, string]> = {
+          "too-large": ["Das Theme ist größer als 16 KB.", "The theme is larger than 16 KB."],
+          encoding: ["Das Theme ist kein UTF-8-Text.", "The theme is not UTF-8 text."],
+          json: ["Das Theme ist kein gültiges JSON.", "The theme is not valid JSON."],
+          format: ["Keine Theme-Datei (flowplan.theme).", "Not a theme file (flowplan.theme)."],
+          invalid: [`Das Theme ist ungültig (${error.where || "theme.json"}).`, `The theme is invalid (${error.where || "theme.json"}).`],
+          "custom-font": [
+            `Das Theme nennt eine hochgeladene Schrift (${error.where}) – im Marketplace gehen nur Flowplans mitgelieferte Schriften.`,
+            `The theme names an uploaded typeface (${error.where}) – the marketplace only takes Flowplan's bundled typefaces.`,
+          ],
+          contrast: [
+            [
+              faint.length ? `Der Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1): ${faint.map((p) => `${p.role} auf ${p.on} (${p.mode === "light" ? "hell" : "dunkel"}) ${p.ratio} : 1`).join(", ")}.` : "",
+              reversed ? "Hell braucht dunklen Text auf hellen Flächen, Dunkel hellen Text auf dunklen." : "",
+            ].filter(Boolean).join(" "),
+            [
+              faint.length ? `The text would be hard to read (contrast below 4.5:1): ${faint.map((p) => `${p.role} on ${p.on} (${p.mode}) ${p.ratio}:1`).join(", ")}.` : "",
+              reversed ? "Light needs dark text on light surfaces, dark light text on dark ones." : "",
+            ].filter(Boolean).join(" "),
+          ],
+        };
+        const [de, en] = texts[error.code];
+        bad(error.code === "contrast" ? "theme-contrast" : error.code === "too-large" ? "payload-too-large" : "theme-invalid", de, en);
       }
       return;
     }
@@ -477,6 +544,16 @@ export function analyzeWorkflow(nodes: unknown[], whole: unknown): WorkflowAnaly
 
 // ---- Writing the stored package ----
 
+// The oldest Flowplan a template may name: themes and Flowlets need one that
+// knows the kind, whatever the form says (older instances would refuse the
+// package without the version warning of "In Flowplan öffnen").
+export const FLOWLET_SINCE = "0.16.0";
+const KIND_SINCE: Record<string, string> = { theme: THEME_SINCE, flowlet: FLOWLET_SINCE };
+export const minVersionFor = (kind: string, minVersion: string) => {
+  const since = KIND_SINCE[kind];
+  return since && (compareVersions(minVersion, since) ?? -1) < 0 ? since : minVersion;
+};
+
 export type StoredMeta = {
   title: string;
   titles?: { de: string; en: string };
@@ -492,8 +569,11 @@ export type StoredMeta = {
 };
 // The package as the marketplace hands it out: the checked payload and
 // previews, template.json with the reviewed metadata (contract fields plus
-// the optional author, license and marketplace fields).
-export function buildPackage(inspection: Inspection, meta: StoredMeta): Buffer {
+// the optional author, license and marketplace fields). `publish`: the
+// package goes public – a Flowlet is signed then (marketplace.flowlet; throws
+// 503 without a key). Everything else about a signature is never taken over
+// from what was uploaded.
+export function buildPackage(inspection: Inspection, meta: StoredMeta, publish = false): Buffer {
   const m = inspection.manifest!;
   const drop = (o: { de: string; en: string }) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim()));
   const manifest = {
@@ -505,13 +585,28 @@ export function buildPackage(inspection: Inspection, meta: StoredMeta): Buffer {
     ...(meta.description.de.trim() || meta.description.en.trim() ? { description: drop(meta.description) } : {}),
     category: meta.category,
     tags: meta.tags,
-    minVersion: meta.minVersion,
+    minVersion: minVersionFor(m.kind, meta.minVersion),
     language: meta.language,
     payload: m.payload,
     license: meta.license,
     author: meta.author,
-    marketplace: meta.marketplace,
+    marketplace: { ...meta.marketplace, ...(publish ? signatureFor(inspection, meta) : {}) },
   };
+  return zipPackage(inspection, manifest);
+}
+function signatureFor(inspection: Inspection, meta: Pick<StoredMeta, "author" | "marketplace">): { flowlet?: FlowletSignature } {
+  const flowlet = inspection.analysis.flowlet;
+  if (inspection.manifest?.kind !== "flowlet") return {};
+  if (!flowlet) throw new Error("A Flowlet without its analysis can't be signed.");
+  return { flowlet: signFlowlet({ slug: meta.marketplace.slug, version: meta.marketplace.version, hash: flowlet.hash, publisher: meta.author.handle }) };
+}
+// A stored package that goes public as it is: the same metadata and payload,
+// plus the signature. `meta` comes from the database, not from the package.
+export function signStoredPackage(inspection: Inspection, meta: Pick<StoredMeta, "author" | "marketplace">): Buffer {
+  const raw = inspection.rawManifest as Record<string, unknown>;
+  return zipPackage(inspection, { ...raw, author: meta.author, marketplace: { ...meta.marketplace, ...signatureFor(inspection, meta) } });
+}
+function zipPackage(inspection: Inspection, manifest: Record<string, unknown>): Buffer {
   return writeZip([
     ["template.json", Buffer.from(JSON.stringify(manifest, null, 2))],
     ...inspection.payloadEntries,

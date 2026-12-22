@@ -76,6 +76,9 @@ export const config = {
   // Legal pages (validated https addresses).
   impressumUrl: () => httpsUrl("MARKETPLACE_IMPRESSUM_URL", DEFAULT_IMPRESSUM_URL),
   privacyUrl: () => httpsUrl("MARKETPLACE_PRIVACY_URL", DEFAULT_PRIVACY_URL),
+  // The private key that signs approved Flowlets (lib/flowlet-sign.ts); unset:
+  // no Flowlet can be published. Never logged, never handed out.
+  flowletKey: () => text("MARKETPLACE_FLOWLET_KEY"),
   // Preselected instance of the "In Flowplan öffnen" box (null = none).
   defaultInstance,
 };

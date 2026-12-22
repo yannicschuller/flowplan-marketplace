@@ -19,6 +19,8 @@ import { CheckCircle } from "@phosphor-icons/react/dist/ssr/CheckCircle";
 import { PaperPlaneTilt } from "@phosphor-icons/react/dist/ssr/PaperPlaneTilt";
 import { WorkflowViewer } from "./workflow-viewer";
 import { WorkflowSummary } from "./workflow-summary";
+import { FlowletFacts } from "./flowlet-facts";
+import type { FlowletAnalysis } from "@/lib/flowlet-bundle";
 import type { ViewerData } from "@/lib/workflow-viewer";
 import type { StudyMeta } from "@/lib/study-meta";
 import { StudySamples } from "./study-samples";
@@ -53,6 +55,8 @@ type Inspection = {
   previews: { n: number; type: string; data: string }[];
   // A workflow's diagram and summary (lib/workflow-viewer.ts).
   viewer?: ViewerData | null;
+  // A Flowlet: what it may do and its files (lib/flowlet-bundle.ts).
+  analysis?: { flowlet?: FlowletAnalysis };
   // A flashcard deck's sample cards (lib/study-meta.ts), pictures as data: addresses.
   study?: { meta: StudyMeta; images: Record<string, string> } | null;
 };
@@ -301,6 +305,11 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           <div className="study-view submit-study">
             <h3>{t("So sehen die Karten aus", "This is what the cards look like")}</h3>
             <StudySamples meta={inspection.study.meta} imageSrc={(n) => inspection.study?.images[String(n)] ?? null} t={t} number={(n) => n.toLocaleString(locale === "de" ? "de-DE" : "en-GB")} />
+          </div>
+        )}
+        {inspection?.analysis?.flowlet && (
+          <div className="submit-flowlet">
+            <FlowletFacts flowlet={inspection.analysis.flowlet} t={t} bytes={formatBytes} Heading="h3" />
           </div>
         )}
         {previewUrls.length > 0 && (
