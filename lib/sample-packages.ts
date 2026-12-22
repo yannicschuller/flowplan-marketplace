@@ -184,7 +184,7 @@ export const SAMPLE_THEME = {
     radius: { panel: 10, control: 7 },
     spacing: 1,
   },
-  switches: { sidebarLayout: "notion", quietActiveRow: true, formattingToolbar: "on-demand", viewTools: "icons", topbar: "quiet" },
+  switches: { sidebarLayout: "plain", quietActiveRow: true, formattingToolbar: "on-demand", viewTools: "icons", topbar: "quiet" },
 };
 export function themePayload(theme: unknown = SAMPLE_THEME) {
   return { path: "payload/theme.json", bytes: Buffer.from(typeof theme === "string" ? theme : `${JSON.stringify(theme, null, 2)}\n`) };
