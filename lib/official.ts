@@ -169,7 +169,7 @@ async function seedFile(dir: string, file: string): Promise<SeedOutcome> {
     }
     const version = { id: newId(), number: nextVersionNumber(template.id) };
     const kept = applyOverrides(template, form, inspection);
-    const stored = store(version, template, author, kept.inspection, kept.form);
+    const stored = store(version, template, author, kept.inspection, kept.form, true);
     insertVersion(version, template.id, versionFields(kept.form, kept.inspection, stored), "published", at);
     run("UPDATE templates SET published_version_id=?,published_at=COALESCE(published_at,?),official_sha256=?,updated_at=? WHERE id=?", version.id, at, sha, at, template.id);
     audit(OFFICIAL_ACTOR, created ? "official_created" : "official_updated", template.id, {

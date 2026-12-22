@@ -170,6 +170,34 @@ export function linkRulesPayload(rules: { name: string; pattern: string; templat
   return { path: "payload/link-rules.json", bytes: Buffer.from(JSON.stringify({ rules: rules.map((r) => ({ ...r, enabled: true })) }, null, 2)) };
 }
 
+// A Flowlet: flowplan-plugin.json and the files its frame loads. `files`
+// adds to or replaces the default ones (null: leaves one out).
+export function flowletZip(manifest: Record<string, unknown> = {}, files: Record<string, string | Buffer | null> = {}) {
+  const all: Record<string, string | Buffer | null> = {
+    "flowplan-plugin.json": JSON.stringify(
+      {
+        manifestVersion: 2,
+        name: "Task list",
+        version: "1.0.0",
+        description: "Shows the open tasks of a database and ticks them off.",
+        entry: "index.html",
+        blocks: [{ type: "tasks", label: "Task list", icon: "✅", dataSources: ["tasks"] }],
+        dataSources: { tasks: { name: "Tasks", properties: { title: { name: "Title", type: "text", required: true }, done: { name: "Done", type: "checkbox", required: true } } } },
+        grants: ["records.read", "records.subscribe", "records.update"],
+        ...manifest,
+      },
+      null,
+      2,
+    ),
+    "index.html": '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Task list</title><link rel="stylesheet" href="style.css"></head><body><ul id="list"></ul><script src="app.js"></script></body></html>\n',
+    "app.js": 'flowplan.ready(async () => {\n  const { records } = await flowplan.records.query("tasks", { limit: 50 });\n  for (const record of records) {\n    const item = document.createElement("li");\n    item.textContent = record.values.title;\n    document.getElementById("list").append(item);\n  }\n});\n',
+    "style.css": "body { margin: 0; font: 14px/1.5 system-ui, sans-serif; }\n",
+    ...files,
+  };
+  return writeZip(Object.entries(all).flatMap(([name, data]) => (data === null ? [] : [[name, Buffer.from(data)] as [string, Buffer]])));
+}
+export const flowletPayload = (manifest: Record<string, unknown> = {}, files: Record<string, string | Buffer | null> = {}) => ({ path: "payload/flowlet.zip", bytes: flowletZip(manifest, files) });
+
 // ---- Preview pictures ----
 
 const INK = hex("#d9d5cb");
@@ -244,6 +272,13 @@ export function previewImage(kind: Kind, accent: string, variant = 0): Buffer {
       for (let i = 0; i < 3; i++) c.rect(body.x, body.y + 320 + i * 26, 600 - i * 120, 12, INK, 6);
       break;
     }
+    case "flowlet":
+      c.rect(body.x, body.y, 700, 380, hex("#ffffff"), 14).rect(body.x + 28, body.y + 28, 220, 18, hex("#1d1c22"), 6);
+      for (let i = 0; i < 5; i++) {
+        const y = body.y + 84 + i * 54;
+        c.rect(body.x + 28, y, 24, 24, i < 2 ? a : hex("#e4e0d6"), 6).rect(body.x + 72, y + 6, 300 + ((i * 67) % 220), 12, INK, 6);
+      }
+      break;
     case "link-rules":
       for (let i = 0; i < 7; i++) {
         const y = body.y + i * 52;

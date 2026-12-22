@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // npm run demo [-- --prod] [-- --fresh]: the marketplace with example data in
-// ./data-demo (MARKETPLACE_DEMO=1: nine templates, three authors, a demo
+// ./data-demo (MARKETPLACE_DEMO=1: twelve templates, three authors, a demo
 // sign-in button, the admin token "demo-admin-token"). --prod serves the
 // last `npm run build` with `next start` instead of the development server.
 import { spawn } from "node:child_process";

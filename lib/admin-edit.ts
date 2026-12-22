@@ -129,6 +129,8 @@ async function rebuild(t: Target, base: Inspection, form: SubmissionForm, slug: 
       author: { name: t.author.name, handle: t.author.handle },
       marketplace: { id: t.template.id, slug, version: number, url: `${config.publicUrl()}/t/${slug}` },
     },
+    // A published package stays a published one: a Flowlet is signed again.
+    t.scope === "template",
   );
   const check = await inspectPackage(bytes);
   if (!check.ok) throw new HttpError(422, "package_invalid", "The edited package did not pass the checks.", { findings: check.findings });
@@ -266,6 +268,9 @@ export async function adminEdit(scope: EditScope, id: string, body: Record<strin
     if (typeof body.slug !== "string") throw bad("slug must be text.", ["slug"]);
     slug = body.slug.trim().toLowerCase();
     if (!SLUG.test(slug)) throw new HttpError(400, "invalid_slug", "slug: a-z, 0-9 and -, at most 60 characters, not starting or ending with -.", { fields: ["slug"] });
+    // Installed Flowlets recognise their updates by this (signed) address.
+    if (slug !== t.template.slug && t.template.kind === "flowlet" && t.template.published_version_id)
+      throw new HttpError(409, "flowlet_slug_fixed", "The address of a published Flowlet can't be changed: installed copies recognise their updates by it.", { fields: ["slug"] });
     if (slug !== t.template.slug && slugInUse(slug, t.template.id)) throw new HttpError(409, "slug_taken", "Another template uses this address (or did, and it still redirects there).", { fields: ["slug"] });
   }
   if (body.notify !== undefined && typeof body.notify !== "boolean") throw bad("notify must be true or false.", ["notify"]);

@@ -22,8 +22,9 @@ import { TextDecoder } from "node:util";
 import { BIDI, INVISIBLE, confusableShare, findPersonal, findSecrets, findUrls, hostClass, mixedScriptWords, promptRisks } from "./security-patterns";
 import { ARCHIVES, EXECUTABLES, EXECUTABLE_NAME, LEGACY_OFFICE_NAME, MACRO_NAME, imageSize, inspectFont, pdfRisks, sniffFile, svgRisks, zipNames } from "./security-files";
 import { checkPatterns, type RegexFlag } from "./regex-safety";
+import { scanFlowlet } from "./flowlet-scan";
 
-export const SCANNER_VERSION = "1.0.0";
+export const SCANNER_VERSION = "1.2.0";
 
 export type SecuritySeverity = "block" | "warn" | "info";
 export type SecurityFinding = {
@@ -715,7 +716,7 @@ export async function scanPackage(input: Uint8Array, options: { regexLimitMs?: n
   const ctx: Context = { f, entries, manifest: m, payload, regexLimitMs: options.regexLimitMs ?? 250 };
 
   // Every other entry: where it is and what it is.
-  const expectedArchive = (name: string) => name === payload && (kind === "document" || kind === "database" || (kind === "appearance" && /\.zip$/i.test(name)));
+  const expectedArchive = (name: string) => name === payload && (kind === "document" || kind === "database" || kind === "flowlet" || (kind === "appearance" && /\.zip$/i.test(name)));
   for (const [name, data] of entries) {
     if (name === "template.json") continue;
     if (/^preview\/[1-9]\.(?:webp|png|jpe?g)$/i.test(name)) {
@@ -734,7 +735,7 @@ export async function scanPackage(input: Uint8Array, options: { regexLimitMs?: n
     }
     if (name === payload && !expectedArchive(name)) continue;
     const expected =
-      kind === "appearance" ? ["woff", "woff2", "ttf", "otf", "json", "zip"] : kind === "document" || kind === "database" ? ["zip"] : ["json", "text"];
+      kind === "appearance" ? ["woff", "woff2", "ttf", "otf", "json", "zip"] : kind === "document" || kind === "database" || kind === "flowlet" ? ["zip"] : ["json", "text"];
     checkFile(data, name, name, f, { archiveOk: expectedArchive(name), expected });
   }
   const payloadBytes = entries.get(payload);
@@ -779,6 +780,15 @@ export async function scanPackage(input: Uint8Array, options: { regexLimitMs?: n
     case "link-rules": {
       const data = decodeJson(payloadBytes, payload, f);
       if (data !== undefined) await scanLinkRules(ctx, data);
+      break;
+    }
+    case "flowlet": {
+      const inner = readEntries(payloadBytes, payload, f);
+      if (!inner) break;
+      checkEntries(inner, payload, f);
+      // Pages, scripts and styles belong here; anything else, and a program under such a name, is looked at by its bytes.
+      for (const e of inner) if (e.data && (!/\.(?:html?|m?js|css|json|map|md|txt)$/i.test(e.name) || EXECUTABLES.has(sniffFile(e.data)) || ARCHIVES.has(sniffFile(e.data)))) checkFile(e.data, e.name, `${payload}!${e.name}`, f);
+      await scanFlowlet(payloadBytes, payload, (severity, code, at, de, en, sample) => f.add(severity, code, at, de, en, sample));
       break;
     }
     default:

@@ -5,7 +5,7 @@ import { one, run } from "./db";
 import { createUser, type User } from "./auth";
 import { submit } from "./store";
 import { decide, setFeatured } from "./admin";
-import { appearancePayload, buildSamplePackage, databasePayload, deckPayload, documentPayload, linkRulesPayload, previewImage, whiteboardPayload, workflowPayload, type PackageSpec } from "./sample-packages";
+import { appearancePayload, buildSamplePackage, databasePayload, deckPayload, documentPayload, flowletPayload, linkRulesPayload, previewImage, whiteboardPayload, workflowPayload, type PackageSpec } from "./sample-packages";
 import { createReport } from "./reports";
 
 type Demo = { author: "demo" | "jonas" | "mei"; spec: PackageSpec; form?: Record<string, unknown>; status: "published" | "submitted" | "changes_requested"; downloads?: number; opens?: number; message?: string };
@@ -223,6 +223,24 @@ const demos = (): Demo[] => [
         ]),
       ],
       previews: [previewImage("link-rules", ACCENT, 0)],
+    },
+  },
+  {
+    author: "mei",
+    status: "published",
+    downloads: 31,
+    opens: 22,
+    spec: {
+      kind: "flowlet",
+      title: "Task list",
+      titles: { de: "Aufgabenliste", en: "Task list" },
+      summary: { de: "Ein kleiner Block mit den offenen Aufgaben einer Datenbank zum Abhaken.", en: "A small block with the open tasks of a database, ready to tick off." },
+      category: "projects",
+      tags: ["tasks", "block"],
+      language: "multi",
+      minVersion: "0.16.0",
+      payload: [flowletPayload({ grants: ["records.read", "records.subscribe", "records.update", "network:https://api.example.org"] })],
+      previews: [previewImage("flowlet", ACCENT, 0)],
     },
   },
   {

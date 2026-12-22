@@ -18,7 +18,7 @@ const BROWSER = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605
 
 before(async () => {
   const a = author("Public Autorin");
-  const langs = ["de", "en", "multi", "fr", "de", "en"];
+  const langs = ["de", "en", "multi", "fr", "de", "en", "en"];
   const packages = allKindPackages();
   for (const [i, bytes] of packages.entries()) {
     const s = await submitVia(a, bytes, { title: `Vorlage ${i}`, language: langs[i], category: i % 2 ? "meetings" : "projects", tags: i === 2 ? ["automation"] : ["x"] });

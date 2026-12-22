@@ -1711,6 +1711,24 @@ input[type="checkbox"] {
 .facts li.plain {
   display: block;
 }
+.flowlet-files {
+  margin-top: 14px;
+}
+.flowlet-files summary {
+  cursor: pointer;
+}
+.flowlet-files ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.submit-flowlet h3 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
 .versions {
   margin-top: 48px;
 }

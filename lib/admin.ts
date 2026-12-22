@@ -17,7 +17,10 @@ import { sendMail } from "./mail";
 import { deleteAccount, requireDeletableUser } from "./account";
 import { requireSecurityClearance, rescan, securityOf, securitySummaryOf } from "./security-store";
 import { addPreviews, adminEdit, orderPreviews, removePreview, replacePackage, type AdminEdit, type EditScope } from "./admin-edit";
-import type { Analysis, Finding } from "./package";
+import { inspectPackage, type Analysis, type Finding } from "./package";
+import { flowletDiff, readBundle } from "./flowlet-bundle";
+import { signingStatus } from "./flowlet-sign";
+import { requireFlowletSigning, rescanSigned, signedPackage, storeSigned } from "./flowlet-publish";
 import type { User } from "./auth";
 
 // ---- Auth and audit ----
@@ -140,6 +143,8 @@ function versionDiff(v: VersionRow, base: VersionRow | undefined) {
   const added = (from?: string[], to?: string[]) => [...set(to)].filter((x) => !set(from).has(x));
   return {
     against: base.number,
+    // Flowlets: grants, network domains and files.
+    ...(a.flowlet || b.flowlet ? { flowlet: flowletDiff(a.flowlet, b.flowlet) } : {}),
     changedFields: fields.filter(([, column]) => base[column] !== v[column]).map(([name]) => name),
     sizeDelta: v.size - base.size,
     previewsBefore: parseJsonColumn<PreviewInfo[]>(base.previews, []).length,
@@ -233,6 +238,18 @@ export function submissionPackage(id: string) {
     },
   });
 }
+// One file of a Flowlet, for reading its code in the review: JSON, never
+// served as a page of its own. `n`: its place in analysis.flowlet.files.
+export async function submissionFile(id: string, n: number) {
+  const v = requireVersion(id);
+  const file = parseJsonColumn<Analysis>(v.analysis, {}).flowlet?.files[n];
+  const payload = v.kind === "flowlet" && file ? (await inspectPackage(readPackage(v.id))).payloadEntries[0]?.[1] : null;
+  const bytes = payload && file ? (await readBundle(payload)).files.get(file.path) : null;
+  if (!bytes || !file) throw new HttpError(404, "not_found", "File not found.");
+  const text = bytes.toString("utf8");
+  const binary = text.includes("\u0000") || text.includes("\ufffd");
+  return { path: file.path, size: bytes.length, sha256: file.sha256, binary, text: binary ? null : text };
+}
 // The picture of a deck's sample card n (only the template's own PNG, JPEG or WebP attachments).
 export async function submissionCard(id: string, n: number) {
   const v = requireVersion(id);
@@ -257,14 +274,19 @@ export async function decide(id: string, body: { decision?: unknown; message?: u
   if (decision !== "publish" && !message) throw new HttpError(400, "message_required", "Please tell the author why.");
   const v = requireVersion(id);
   const to = transition(v.status, decision, "admin");
+  if (decision === "publish") requireFlowletSigning(v.kind);
   // A block verdict of the security scan: only with securityOverride (a reason).
   const override = decision === "publish" ? await requireSecurityClearance(v.id, body.securityOverride, actor, audit) : null;
+  // Approved Flowlets are signed (lib/flowlet-sign.ts).
+  const signed = decision === "publish" && v.kind === "flowlet" ? await signedPackage(v) : null;
   const at = now();
   transaction(() => {
+    if (signed) storeSigned(v, signed);
     run("UPDATE versions SET status=?,review_message=?,decided_at=?,updated_at=?,published_at=? WHERE id=?", to, message, at, at, decision === "publish" ? at : null, v.id);
     if (decision === "publish") run("UPDATE templates SET published_version_id=?,published_at=COALESCE(published_at,?),updated_at=? WHERE id=?", v.id, at, at, v.template_id);
-    audit(actor, `decision_${decision}`, v.id, { template: v.template_id, number: v.number, from: v.status, message, ...(override ? { securityOverride: override.reason } : {}) });
+    audit(actor, `decision_${decision}`, v.id, { template: v.template_id, number: v.number, from: v.status, message, ...(override ? { securityOverride: override.reason } : {}), ...(signed ? { flowletHash: signed.hash } : {}) });
   });
+  if (signed) await rescanSigned(v.id, signed, override?.reason ?? null, actor, audit);
   const author = authorOf(v.author_id);
   let notified = false;
   if (author.email) {
@@ -357,12 +379,17 @@ export async function republish(id: string, actor: string) {
   const t = requireTemplate(id);
   if (templateState(t) !== "unpublished") throw new HttpError(409, "invalid_transition", "Only unpublished templates can be republished.");
   const v = one<VersionRow>("SELECT * FROM versions WHERE id=?", t.published_version_id!)!;
+  requireFlowletSigning(t.kind);
+  const signed = t.kind === "flowlet" ? await signedPackage(v) : null;
+  const override = signed ? ((await securityOf(v.id))?.override?.reason ?? null) : null;
   const at = now();
   transaction(() => {
+    if (signed) storeSigned(v, signed);
     if (v.status === "unpublished") run("UPDATE versions SET status=?,updated_at=? WHERE id=?", transition(v.status, "republish", "admin"), at, v.id);
     run("UPDATE templates SET unpublished_at=NULL,unpublish_reason=NULL,updated_at=? WHERE id=?", at, t.id);
     audit(actor, "republish", t.id, { slug: t.slug });
   });
+  if (signed) await rescanSigned(v.id, signed, override, actor, audit);
   const link = `${config.publicUrl()}/t/${t.slug}`;
   const notified = await mailAuthor(
     t.author_id,
@@ -430,6 +457,8 @@ export function stats() {
     reportsOpen: one<{ n: number }>("SELECT COUNT(*) AS n FROM reports WHERE resolved_at IS NULL")!.n,
     authors: one<{ n: number }>("SELECT COUNT(DISTINCT author_id) AS n FROM templates")!.n,
     users: one<{ n: number }>("SELECT COUNT(*) AS n FROM users")!.n,
+    // Can Flowlets be published, and the public key Flowplan has to know.
+    flowletSigning: signingStatus(),
   };
 }
 
@@ -491,6 +520,7 @@ export async function adminRoute(request: Request, path: string[]): Promise<Resp
   if (method === "GET" && a === "submissions" && b && c === "package" && !d) return submissionPackage(b);
   if (method === "GET" && a === "submissions" && b && c === "previews" && d) return submissionPreview(b, Number(d));
   if (method === "GET" && a === "submissions" && b && c === "cards" && d && !e) return await submissionCard(b, Number(d));
+  if (method === "GET" && a === "submissions" && b && c === "files" && d && /^\d{1,3}$/.test(d) && !e) return json(await submissionFile(b, Number(d)));
   if (method === "POST" && a === "submissions" && b && c === "decision") return json(await decide(b, await body(), actor));
   if (method === "POST" && a === "submissions" && b && c === "rescan" && !d) return json({ security: await rescan(b, actor, audit) });
   if (method === "GET" && a === "templates" && !b) return json(listTemplates(url.searchParams.get("state")));

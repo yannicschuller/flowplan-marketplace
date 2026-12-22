@@ -1,6 +1,6 @@
 # Flowplan Marketplace
 
-**Deutsch, kurz:** Der Flowplan Marketplace (marketplace.flowplan.org) ist der Ort, an dem Flowplan-Nutzer:innen Vorlagen teilen: Dokument- und Datenbankvorlagen, Workflows, Whiteboard-Vorlagen, Erscheinungsbilder und automatische Links. Stöbern und Importieren geht ohne Konto; zum Einreichen meldet man sich mit GitHub oder einem E-Mail-Link an. Jede Einreichung wird automatisch geprüft und dann im Bereich „Marketplace“ von flowplan-admin von Hand freigegeben. Vorlagen gehen direkt im Browser in die eigene Flowplan-Instanz – der Marketplace erfährt nie, welche Instanz das ist.
+**Deutsch, kurz:** Der Flowplan Marketplace (marketplace.flowplan.org) ist der Ort, an dem Flowplan-Nutzer:innen Vorlagen teilen: Dokument- und Datenbankvorlagen, Workflows, Whiteboard-Vorlagen, Erscheinungsbilder, automatische Links und Flowlets. Stöbern und Importieren geht ohne Konto; zum Einreichen meldet man sich mit GitHub oder einem E-Mail-Link an. Jede Einreichung wird automatisch geprüft und dann im Bereich „Marketplace“ von flowplan-admin von Hand freigegeben. Vorlagen gehen direkt im Browser in die eigene Flowplan-Instanz – der Marketplace erfährt nie, welche Instanz das ist.
 
 ---
 
@@ -26,6 +26,7 @@ payload/…                the kind's own exchange format, unchanged
                          (+ optional payload/workflow-meta.json for the viewer, see below)
                          (+ optional payload/study-meta.json for a flashcard deck's sample cards, see below)
                          whiteboard, appearance (+ fonts), link-rules: JSON
+                         flowlet: payload/flowlet.zip, the Flowlet's own ZIP (see Flowlets below)
 preview/1.webp … 4       optional, ≤ 1 MB each, WebP/PNG/JPEG
 ```
 
@@ -49,6 +50,37 @@ For the review, every version also gets a **security scan** (`lib/security-scan.
 - **Link rules:** a ReDoS heuristic (nested quantifiers, overlapping alternatives, adjacent quantifiers), a timed run against adversarial input in a worker thread that is terminated after 250 ms, catch-alls (empty matches, patterns that match most ordinary words), targets: https (http: warn, `javascript:`/`data:`/`file:`: block), IP or private hosts.
 
 The scan runs when a version's detail or the queue is read and nothing (or an older scan) is stored, on every start for pending and published versions whose scan is from an older `SCANNER_VERSION`, and on `POST /api/admin/submissions/:id/rescan` (*Erneut prüfen*). A changed package (another SHA-256) is scanned again. **Block** keeps a version from being published: `POST …/decision {decision: "publish"}` answers `409 security_blocked` unless it carries `securityOverride` – the reviewer's reason (at least 10 characters), stored for exactly this package and written to the audit log (`security_override`, with the blocking codes). Requesting changes and rejecting always work. A package an admin replaces (`POST …/package`, see [Editing as admin](#editing-as-admin)) is scanned the same way: the answer (also of `?dryRun=1`) carries `security`; replacing the package of a **published** template publishes it at once, so a block verdict there needs the form field `securityOverride` too (`409 security_blocked` otherwise), recorded for the new version.
+
+### Flowlets
+
+A Flowlet (Flowplan 0.16.0) is a small app that Flowplan runs as a block in a sandboxed frame. Its package (`kind: "flowlet"`) holds one payload, `payload/flowlet.zip`: `flowplan-plugin.json` (`"manifestVersion": 2`) and the files the frame loads. Anything else under `payload/` is refused.
+
+- **Check on upload** (`lib/flowlet-bundle.ts`, `lib/flowlet-manifest.ts` – the same rules as Flowplan's files of the same name, change both together): 5 MB ZIP, 200 files of up to 2 MB, 10 MB unpacked, known file types only, a valid manifest, entry pages present, grants Flowplan knows, network grants only as an HTTPS origin. `analysis.flowlet` then has the name, version, `hash`, files, `grants`, `network` (origins), blocks, data sources, actions and events. `minVersion` is raised to 0.16.0.
+- **Scan** (`lib/flowlet-scan.ts`): code from the net, WebRTC, bidi overrides and credentials block; `eval`, WebAssembly, workers, obfuscation, navigation, device access, password fields, network calls the manifest doesn't declare and every network domain are a warning; grants, foreign addresses and minified code are information.
+- **Review:** `analysis.flowlet` and, for an update, `diff.flowlet` (grants, network domains and files added, removed, changed) in the submission; `GET /api/admin/submissions/:id/files/:n` returns one file's text (`n`: its place in `analysis.flowlet.files`).
+- **Template page:** the grants in plain words, the network domains, the files.
+
+**Signature.** Flowplan installs a Flowlet from here only with this marketplace's signature. It is made when an administrator publishes the version (and again when an admin edits or replaces a published package, on republishing and for official templates), never for a waiting submission; one that a submitted package brings along is dropped. Ed25519 over these lines, joined with `\n`:
+
+```
+flowplan-flowlet/1
+<slug>
+<version number of the template>
+<hash of the files>
+<author handle>
+```
+
+`hash` is the SHA-256 over the files sorted by path, each as `path`, `0x00`, its length in decimal, `0x00`, its bytes. `template.json` carries it as `marketplace.flowlet {hash, key, signature}` (`key`: the first 16 hex digits of the SHA-256 of the public key, only to tell keys apart). The address of a published Flowlet can't be changed (`409 flowlet_slug_fixed`), because installed copies recognise their updates by it.
+
+**The key** is `MARKETPLACE_FLOWLET_KEY`. Without it Flowlets can be submitted but not published (`503 signing_off`): closed, not open. Make a pair on your own machine:
+
+```bash
+openssl genpkey -algorithm ed25519 -outform DER -out flowlet-key.der
+base64 < flowlet-key.der | tr -d '\n'                                                   # MARKETPLACE_FLOWLET_KEY (secret)
+openssl pkey -inform DER -in flowlet-key.der -pubout -outform DER | base64 | tr -d '\n'  # public: Flowplan's FLOWPLAN_MARKETPLACE_KEYS
+```
+
+`GET /api/admin/stats` shows the public key in use (`flowletSigning {configured, keyId, publicKey, error}`). To **change the key**: first add the new public key to Flowplan's list (it takes several, comma-separated), then set the new private key here; the next start signs every published version again (`lib/flowlet-publish.ts`, audited as `flowlet_resigned`). When all instances know the new key, take the old one off the list – at once if it leaked.
 
 ### Workflow viewer
 
@@ -194,6 +226,7 @@ Official templates (see [Official templates](#official-templates)) carry `offici
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in; unset = hidden |
 | `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURE` (`true` for 465) | e-mail sign-in links and notifications (decisions, unpublish, admin edits, account deletion); unset = e-mail sign-in hidden |
 | `MARKETPLACE_SECRET` | optional key for CSRF tokens and IP hashes; default: generated once as `secret.key` in the data directory |
+| `MARKETPLACE_FLOWLET_KEY` | private key that signs approved [Flowlets](#flowlets): Ed25519, PKCS#8, base64 (DER) in one line or PEM; unset = Flowlets can't be published. Secret – only here, never in a file of the repository |
 | `MARKETPLACE_IMPRESSUM_URL` | Impressum (https, default `https://flowplan.org/impressum`); the footer links there and `/impressum` redirects there (308). For the default address visitors land on `/de/impressum` or `/en/impressum` of the website in their language; other addresses are used as given |
 | `MARKETPLACE_PRIVACY_URL` | privacy policy (https, default `https://flowplan.org/datenschutz`), the same way via `/datenschutz` |
 | `MARKETPLACE_DEFAULT_INSTANCE` | Flowplan instance the *In Flowplan öffnen* box preselects for visitors who haven't saved their own (https origin, default `https://app.flowplan.org`); empty or `off`: no preselection, the box asks for the address |
@@ -206,12 +239,12 @@ See `.env.example`.
 
 ```bash
 npm ci
-npm run demo              # http://localhost:3000 with 11 example templates, data in ./data-demo
+npm run demo              # http://localhost:3000 with 12 example templates, data in ./data-demo
 npm run demo -- --fresh   # start over; --prod serves the last `npm run build`
 npm run typecheck && npm test && npm run build
 ```
 
-Demo mode: three authors, templates of every kind (nine published, one of them a flashcard deck, one submitted, one with changes requested), one open report, a "Demo: sign in as the demo author" button and the admin token `demo-admin-token` (unless `MARKETPLACE_ADMIN_TOKEN` is set). Without SMTP the sign-in link is shown on the page.
+Demo mode: three authors, templates of every kind (ten published, one of them a flashcard deck, one a Flowlet signed with a throwaway key, one submitted, one with changes requested), one open report, a "Demo: sign in as the demo author" button and the admin token `demo-admin-token` (unless `MARKETPLACE_ADMIN_TOKEN` is set). Without SMTP the sign-in link is shown on the page.
 
 ```bash
 curl -H 'Authorization: Bearer demo-admin-token' http://localhost:3000/api/admin/submissions

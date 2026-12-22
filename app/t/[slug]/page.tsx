@@ -23,6 +23,7 @@ import { versionViewer } from "@/lib/workflow-viewer";
 import { WorkflowViewer } from "@/components/workflow-viewer";
 import { WorkflowSummary } from "@/components/workflow-summary";
 import { versionStudy } from "@/lib/study-viewer";
+import { FlowletFacts } from "@/components/flowlet-facts";
 import { StudySamples } from "@/components/study-samples";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -180,6 +181,7 @@ export default async function TemplatePage({ params }: Props) {
               </ul>
             </section>
           )}
+          {analysis.flowlet && <FlowletFacts flowlet={analysis.flowlet} t={t} bytes={formatBytes} />}
           {analysis.fields !== undefined && (
             <section className="box">
               <h2>{t("Inhalt", "Contents")}</h2>
@@ -239,6 +241,11 @@ export default async function TemplatePage({ params }: Props) {
           <p className="checksum">
             SHA-256 <code>{row.sha256.slice(0, 16)}…</code>
           </p>
+          {row.kind === "flowlet" && (
+            <p className="checksum">
+              {t("Geprüft und signiert vom Flowplan Marketplace. Flowplan prüft die Signatur beim Installieren.", "Reviewed and signed by the Flowplan Marketplace. Flowplan checks the signature when it installs it.")}
+            </p>
+          )}
           <ReportButton slug={row.slug} />
         </aside>
       </div>

@@ -13,6 +13,9 @@ import { IMAGE_MIME, claimedImageType, sniffFont, sniffImage, type ImageType } f
 import { containsHtml } from "./markdown";
 import { LIMITS } from "./limits";
 import { readWorkflowMeta, WORKFLOW_META_PATH } from "./workflow-meta";
+import { checkFlowlet, type FlowletAnalysis } from "./flowlet-bundle";
+import { signFlowlet, type FlowletSignature } from "./flowlet-sign";
+import { compareVersions } from "./handover";
 import { readStudyMeta, studyAnalysis, withImages, STUDY_META_PATH, type StudyAnalysis } from "./study-meta";
 
 export const PACKAGE_FORMAT = "flowplan-marketplace-1";
@@ -75,6 +78,8 @@ export type Analysis = {
   workflow?: WorkflowAnalysis;
   // A flashcard deck: payload/study-meta.json present and readable (numbers and sample cards for the preview).
   study?: StudyAnalysis;
+  // A Flowlet: its files, grants and network domains (lib/flowlet-bundle.ts).
+  flowlet?: FlowletAnalysis;
 };
 export type Preview = { n: number; type: ImageType; bytes: Buffer };
 export type Inspection = {
@@ -385,6 +390,17 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
       analysis.fonts = fonts;
       return;
     }
+    case "flowlet": {
+      const checked = await checkFlowlet(payload);
+      if ("error" in checked) return bad(checked.error.code, checked.error.de, checked.error.en);
+      analysis.flowlet = checked.analysis;
+      for (const name of entries.keys())
+        if (name.startsWith("payload/") && name !== at)
+          findings.push(finding("error", "flowlet-extra-file", "Datei neben dem Flowlet – alles gehört in seine ZIP-Datei.", "File next to the Flowlet – everything belongs into its ZIP file.", name));
+      if (checked.analysis.network.length)
+        findings.push(finding("info", "external-hosts", `Will Daten mit diesen Adressen austauschen: ${checked.analysis.network.join(", ")}`, `Wants to exchange data with these addresses: ${checked.analysis.network.join(", ")}`, at));
+      return;
+    }
     case "link-rules": {
       const parsed = parseJson(payload);
       if (!parsed.ok) return bad("payload-json", "Linkregeln sind kein gültiges JSON.", "Link rules are not valid JSON.");
@@ -477,6 +493,12 @@ export function analyzeWorkflow(nodes: unknown[], whole: unknown): WorkflowAnaly
 
 // ---- Writing the stored package ----
 
+// The first Flowplan that installs Flowlets from the marketplace; a lower
+// "minVersion" is raised to it, whatever the form says.
+export const FLOWLET_SINCE = "0.16.0";
+export const flowletMinVersion = (kind: string, minVersion: string) =>
+  kind === "flowlet" && (compareVersions(minVersion, FLOWLET_SINCE) ?? -1) < 0 ? FLOWLET_SINCE : minVersion;
+
 export type StoredMeta = {
   title: string;
   titles?: { de: string; en: string };
@@ -492,8 +514,11 @@ export type StoredMeta = {
 };
 // The package as the marketplace hands it out: the checked payload and
 // previews, template.json with the reviewed metadata (contract fields plus
-// the optional author, license and marketplace fields).
-export function buildPackage(inspection: Inspection, meta: StoredMeta): Buffer {
+// the optional author, license and marketplace fields). `publish`: the
+// package goes public – a Flowlet is signed then (marketplace.flowlet; throws
+// 503 without a key). Everything else about a signature is never taken over
+// from what was uploaded.
+export function buildPackage(inspection: Inspection, meta: StoredMeta, publish = false): Buffer {
   const m = inspection.manifest!;
   const drop = (o: { de: string; en: string }) => Object.fromEntries(Object.entries(o).filter(([, v]) => v.trim()));
   const manifest = {
@@ -505,13 +530,28 @@ export function buildPackage(inspection: Inspection, meta: StoredMeta): Buffer {
     ...(meta.description.de.trim() || meta.description.en.trim() ? { description: drop(meta.description) } : {}),
     category: meta.category,
     tags: meta.tags,
-    minVersion: meta.minVersion,
+    minVersion: flowletMinVersion(m.kind, meta.minVersion),
     language: meta.language,
     payload: m.payload,
     license: meta.license,
     author: meta.author,
-    marketplace: meta.marketplace,
+    marketplace: { ...meta.marketplace, ...(publish ? signatureFor(inspection, meta) : {}) },
   };
+  return zipPackage(inspection, manifest);
+}
+function signatureFor(inspection: Inspection, meta: Pick<StoredMeta, "author" | "marketplace">): { flowlet?: FlowletSignature } {
+  const flowlet = inspection.analysis.flowlet;
+  if (inspection.manifest?.kind !== "flowlet") return {};
+  if (!flowlet) throw new Error("A Flowlet without its analysis can't be signed.");
+  return { flowlet: signFlowlet({ slug: meta.marketplace.slug, version: meta.marketplace.version, hash: flowlet.hash, publisher: meta.author.handle }) };
+}
+// A stored package that goes public as it is: the same metadata and payload,
+// plus the signature. `meta` comes from the database, not from the package.
+export function signStoredPackage(inspection: Inspection, meta: Pick<StoredMeta, "author" | "marketplace">): Buffer {
+  const raw = inspection.rawManifest as Record<string, unknown>;
+  return zipPackage(inspection, { ...raw, author: meta.author, marketplace: { ...meta.marketplace, ...signatureFor(inspection, meta) } });
+}
+function zipPackage(inspection: Inspection, manifest: Record<string, unknown>): Buffer {
   return writeZip([
     ["template.json", Buffer.from(JSON.stringify(manifest, null, 2))],
     ...inspection.payloadEntries,
