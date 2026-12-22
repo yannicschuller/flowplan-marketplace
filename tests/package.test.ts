@@ -169,7 +169,7 @@ test("theme: Flowplan's package passes, with its four pictures of 1600 × 1000",
   minimal.tokens.colors.dark.accent = "oklch(0.75 0.12 250deg)";
   assert.equal((await inspectPackage(themePackage(minimal))).ok, true);
   // The download carries the payload and the previews unchanged.
-  const stored = await readZip(buildPackage(r, { title: "Clear", summary: { de: "a", en: "b" }, description: { de: "", en: "" }, category: "other", tags: [], minVersion: "0.15.1", language: "multi", license: "CC0-1.0", author: { name: "A", handle: "a" }, marketplace: { id: "x", slug: "clear", version: 1, url: "https://m/t/clear" } }));
+  const stored = await readZip(buildPackage(r, { title: "Clear", summary: { de: "a", en: "b" }, description: { de: "", en: "" }, category: "other", tags: [], minVersion: "0.16.0", language: "multi", license: "CC0-1.0", author: { name: "A", handle: "a" }, marketplace: { id: "x", slug: "clear", version: 1, url: "https://m/t/clear" } }));
   assert.deepEqual([...stored.keys()].sort(), ["payload/theme.json", "preview/1.png", "preview/2.png", "preview/3.png", "preview/4.png", "template.json"]);
   assert.equal(JSON.parse(stored.get("template.json")!.toString()).kind, "theme");
 });
@@ -225,6 +225,11 @@ test("theme: the same strict check as Flowplan – keys, colours, fonts, ranges,
   const contrast = await fails(edit((t) => (t.tokens.colors.dark.text = "#2a2a2a")), "theme-contrast");
   assert.match(contrast.en, /text on bg \(dark\)/);
   assert.match(contrast.de, /nicht gut lesbar/);
+  // The hover colour must not swallow a row's text; swapped modes have the
+  // contrast, but the wrong way round.
+  await fails(edit((t) => (t.tokens.colors.light.hover = t.tokens.colors.light.text)), "theme-contrast");
+  const swapped = await fails(edit((t) => (t.tokens.colors = { light: t.tokens.colors.dark, dark: t.tokens.colors.light })), "theme-contrast");
+  assert.equal(swapped.en, "Light needs dark text on light surfaces, dark light text on dark ones.");
   // Muted text counts too, on the sidebar as well.
   await fails(edit((t) => (t.tokens.colors.light.muted = "#a0a0a0")), "theme-contrast");
 });

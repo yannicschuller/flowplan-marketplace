@@ -21,7 +21,7 @@ export const THEME_VERSION = 1;
 export const THEME_PAYLOAD = "payload/theme.json";
 export const THEME_LIMITS = { bytes: 16 * 1024, name: 60, description: 300, author: 80 } as const;
 // The first Flowplan that installs themes (flowplan lib/marketplace-config.ts THEME_SINCE).
-export const THEME_SINCE = "0.15.1";
+export const THEME_SINCE = "0.16.0";
 
 // ---- Colour maths (flowplan lib/workspace-theme.ts) ----
 
@@ -243,18 +243,23 @@ export const THEME_KEYS: KeyTree = {
 
 // ---- Readability ----
 
-export type ContrastProblem = { mode: "light" | "dark"; role: "text" | "secondary" | "muted"; on: "bg" | "surface" | "sidebar"; ratio: number };
+export type ContrastProblem = { mode: "light" | "dark"; role: "text" | "secondary" | "muted"; on: "bg" | "surface" | "sidebar" | "hover"; ratio: number; reversed?: true };
 // Text, secondary and muted text must reach 4.5:1 on the page, the raised
 // surfaces and the sidebar in both modes; the accent is fitted by Flowplan,
-// never refused.
+// never refused. Text and secondary text also on the hover colour, where
+// the theme sets one; light is dark text on light surfaces, dark the other
+// way round (else `reversed`).
 export function contrastProblems(tokens: Pick<ThemeTokens, "colors">): ContrastProblem[] {
   const problems: ContrastProblem[] = [];
   for (const mode of ["light", "dark"] as const) {
     const c = tokens.colors[mode];
     for (const role of ["text", "secondary", "muted"] as const)
-      for (const on of ["bg", "surface", "sidebar"] as const) {
-        const ratio = contrast(c[role], c[on]);
-        if (ratio < MIN_CONTRAST - 1e-6) problems.push({ mode, role, on, ratio: Math.round(ratio * 100) / 100 });
+      for (const on of ["bg", "surface", "sidebar", "hover"] as const) {
+        const ground = c[on];
+        if (!ground || (on === "hover" && role === "muted")) continue;
+        const ratio = Math.round(contrast(c[role], ground) * 100) / 100;
+        if (contrast(c[role], ground) < MIN_CONTRAST - 1e-6) problems.push({ mode, role, on, ratio });
+        else if (luminance(c[role]) > luminance(ground) !== (mode === "dark")) problems.push({ mode, role, on, ratio, reversed: true });
       }
   }
   return problems;

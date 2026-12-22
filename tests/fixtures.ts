@@ -49,7 +49,7 @@ export const themeSpec = (theme: unknown = SAMPLE_THEME, over: Partial<PackageSp
   summary: { de: "Ein ruhiges Theme.", en: "A calm theme." },
   category: "other",
   tags: ["theme"],
-  minVersion: "0.15.1",
+  minVersion: "0.16.0",
   language: "multi",
   payload: [themePayload(theme)],
   previews: [themePicture(250), themePicture(230), themePicture(210), themePicture(190)],

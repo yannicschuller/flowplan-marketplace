@@ -433,6 +433,9 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
         };
       } catch (error) {
         if (!(error instanceof ThemeError)) throw error;
+        // Every pair with its ratio; swapped modes have the contrast, but the wrong way round.
+        const faint = error.problems.filter((p) => !p.reversed);
+        const reversed = faint.length < error.problems.length;
         const texts: Record<ThemeError["code"], [string, string]> = {
           "too-large": ["Das Theme ist größer als 16 KB.", "The theme is larger than 16 KB."],
           encoding: ["Das Theme ist kein UTF-8-Text.", "The theme is not UTF-8 text."],
@@ -444,8 +447,14 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
             `The theme names an uploaded typeface (${error.where}) – the marketplace only takes Flowplan's bundled typefaces.`,
           ],
           contrast: [
-            `Der Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1): ${error.problems.map((p) => `${p.role} auf ${p.on} (${p.mode === "light" ? "hell" : "dunkel"}) ${p.ratio} : 1`).join(", ")}.`,
-            `The text would be hard to read (contrast below 4.5:1): ${error.problems.map((p) => `${p.role} on ${p.on} (${p.mode}) ${p.ratio}:1`).join(", ")}.`,
+            [
+              faint.length ? `Der Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1): ${faint.map((p) => `${p.role} auf ${p.on} (${p.mode === "light" ? "hell" : "dunkel"}) ${p.ratio} : 1`).join(", ")}.` : "",
+              reversed ? "Hell braucht dunklen Text auf hellen Flächen, Dunkel hellen Text auf dunklen." : "",
+            ].filter(Boolean).join(" "),
+            [
+              faint.length ? `The text would be hard to read (contrast below 4.5:1): ${faint.map((p) => `${p.role} on ${p.on} (${p.mode}) ${p.ratio}:1`).join(", ")}.` : "",
+              reversed ? "Light needs dark text on light surfaces, dark light text on dark ones." : "",
+            ].filter(Boolean).join(" "),
           ],
         };
         const [de, en] = texts[error.code];

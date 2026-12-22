@@ -72,9 +72,9 @@ test("submitted, reviewed, published; listed under ?kind=theme with its four pre
   assert.equal((await list("?kind=appearance")).data.total, 0);
   const t = ((await (await handle(() => templateRoute(slug), { cors: true })).json()) as any).template;
   assert.equal(t.kind, "theme");
-  assert.equal(t.minVersion, "0.15.1");
+  assert.equal(t.minVersion, "0.16.0");
   const download = await readZip(readPackage(s.data.versionId));
-  assert.equal(JSON.parse(download.get("template.json")!.toString()).minVersion, "0.15.1");
+  assert.equal(JSON.parse(download.get("template.json")!.toString()).minVersion, "0.16.0");
   for (const n of [1, 2, 3, 4]) {
     const p = await handle(() => previewRoute(req(`/api/templates/${slug}/previews/${n}`), slug, n));
     assert.equal(p.status, 200);

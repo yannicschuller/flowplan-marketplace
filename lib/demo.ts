@@ -238,7 +238,7 @@ const demos = (): Demo[] => [
       category: "other",
       tags: ["theme", "ruhig"],
       language: "multi",
-      minVersion: "0.15.1",
+      minVersion: "0.16.0",
       payload: [themePayload()],
       previews: [previewImage("theme", "#0069c4", 0)],
     },

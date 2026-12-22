@@ -88,16 +88,16 @@ A side is plain text in runs; `gap` marks a cloze – on the front the hidden ga
 
 ### Themes
 
-A theme (`kind: "theme"`, since Flowplan 0.15.1; contract: `docs/specs/themes.md` in the Flowplan repository, chapter *Marketplace hand-over*) sets the design tokens of Flowplan's interface – colours for light and dark, three typefaces, type scale, density, corners, spacing – and a fixed list of layout switches. No CSS, no markup, no code. The package:
+A theme (`kind: "theme"`, since Flowplan 0.16.0; contract: `docs/specs/themes.md` in the Flowplan repository, chapter *Marketplace hand-over*) sets the design tokens of Flowplan's interface – colours for light and dark, three typefaces, type scale, density, corners, spacing – and a fixed list of layout switches. No CSS, no markup, no code. The package:
 
 ```
-template.json        kind: "theme", category "other", minVersion ≥ 0.15.1, payload: "payload/theme.json"
+template.json        kind: "theme", category "other", minVersion ≥ 0.16.0, payload: "payload/theme.json"
 payload/theme.json   {format: "flowplan.theme", version: 1, name {de?, en}, description?, author?, tokens, switches}
 preview/1…4          the pictures Flowplan's publish dialog draws from the tokens (1600 × 1000, light left,
                      dark right: components, home, a document, a database) – shown like every kind's previews
 ```
 
-The check (`lib/ui-theme.ts`, a port of Flowplan's `lib/ui-theme.ts` – keep both in sync) refuses what Flowplan's import refuses, so a published theme always installs: `payload/theme.json` at most 16 KB of UTF-8 JSON; only known keys; colours `#rrggbb` or `oklch(L C H)`; typefaces from Flowplan's bundled list only (no `custom:` uploads); numbers in their ranges; text, secondary and muted text at least 4.5 : 1 on bg, surface and sidebar in both modes; no other file under `payload/`. Errors: `payload-path`, `payload-extra`, `payload-too-large`, `theme-invalid`, `theme-contrast`; a `minVersion` below 0.15.1 is a warning (`theme-min-version`) and stored as 0.15.1. The analysis carries `theme {name, fonts, switches}` (the switches that differ from Flowplan's own layout). *In Flowplan öffnen* sends the usual message with `kind: "theme"`; Flowplan installs it as a theme to choose in Settings → Themes.
+The check (`lib/ui-theme.ts`, a port of Flowplan's `lib/ui-theme.ts` – keep both in sync) refuses what Flowplan's import refuses, so a published theme always installs: `payload/theme.json` at most 16 KB of UTF-8 JSON; only known keys; colours `#rrggbb` or `oklch(L C H)`; typefaces from Flowplan's bundled list only (no `custom:` uploads); numbers in their ranges; text, secondary and muted text at least 4.5 : 1 on bg, surface and sidebar in both modes (text and secondary on hover too, where it is set), dark text on light surfaces in light and light on dark in dark; no other file under `payload/`. Errors: `payload-path`, `payload-extra`, `payload-too-large`, `theme-invalid`, `theme-contrast`; a `minVersion` below 0.16.0 is a warning (`theme-min-version`) and stored as 0.16.0. The analysis carries `theme {name, fonts, switches}` (the switches that differ from Flowplan's own layout). *In Flowplan öffnen* sends the usual message with `kind: "theme"`; Flowplan installs it as a theme to choose in Settings → Themes.
 
 ### Statuses
 

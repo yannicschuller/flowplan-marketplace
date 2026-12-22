@@ -703,7 +703,7 @@ function scanTheme(ctx: Context, bytes: Buffer, data: unknown) {
   } catch (error) {
     if (!(error instanceof ThemeError)) throw error;
     if (error.code === "contrast")
-      f.add("warn", "theme-contrast", at, "Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1) – Flowplan nimmt das Theme nicht an.", "Text would be hard to read (contrast below 4.5:1) – Flowplan refuses the theme.");
+      f.add("warn", "theme-contrast", at, "Text wäre nicht gut lesbar (Kontrast unter 4,5 : 1 oder Hell und Dunkel vertauscht) – Flowplan nimmt das Theme nicht an.", "Text would be hard to read (contrast below 4.5:1, or light and dark swapped) – Flowplan refuses the theme.");
     else if (error.code === "custom-font")
       f.add("block", "theme-custom-font", `${at}#/${error.where.replace(/\./g, "/")}`, "Hochgeladene Schrift (custom:…) – ein Theme darf nur Flowplans mitgelieferte Schriften nennen.", "Uploaded typeface (custom:…) – a theme may only name Flowplan's bundled typefaces.");
     else
