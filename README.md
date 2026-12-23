@@ -203,6 +203,10 @@ CORS `*` for GET. Published templates only.
 | `GET /api/templates/:slug/previews/:n[?version=N]` | preview image |
 | `GET /api/templates/:slug/cards/:n[?version=N]` | the picture of a flashcard deck's sample card n ([Flashcard decks](#flashcard-decks)) |
 
+## Preview images
+
+Every page names a preview image for messengers and social networks (`/share-image/<de|en>/…png`, `lib/marketplace-share-image.ts`): a template's title, summary, kind, author and first preview picture, a profile's name and number of public templates, one general image for everything else. Only what is public has one – a listing in review, rejected, withdrawn or taken down answers 404. A changed listing gets a new address (`?v=`). `lib/share-image.tsx` and `assets/share/` (the fonts) are the same in every Flowplan site; nothing is fetched while drawing. Drawing is limited to 300 images per hour and visitor.
+
 ## Admin API
 
 For flowplan-admin. `Authorization: Bearer $MARKETPLACE_ADMIN_TOKEN`; optional `X-Admin-User: <name>` is written to the audit log next to the token's label. Repeated wrong tokens are rate-limited per client. Every change is audited.
