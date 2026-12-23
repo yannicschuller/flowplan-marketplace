@@ -137,11 +137,11 @@ The check (`lib/ui-theme.ts`, a port of Flowplan's `lib/ui-theme.ts` – keep bo
 
 ## Official templates
 
-Flowplan's built-in templates (documents and databases, whiteboards, workflows) are in the marketplace from the first start, by the built-in author **Flowplan** (`/u/flowplan`, badge *Offiziell* / *Official* on cards, template pages and the author page, filter *Nur offizielle* / *Official only* on the browse page). That author has no e-mail address and no GitHub account and can't sign in; nobody else can get the handle `flowplan`.
+Flowplan's built-in templates (documents and databases, whiteboards, workflows) and its official [Flowlets](#flowlets) are in the marketplace from the first start, by the built-in author **Flowplan** (`/u/flowplan`, badge *Offiziell* / *Official* on cards, template pages and the author page, filter *Nur offizielle* / *Official only* on the browse page). That author has no e-mail address and no GitHub account and can't sign in; nobody else can get the handle `flowplan`.
 
 How they get there:
 
-1. In the Flowplan repository: `npm run marketplace-official -- ../flowplan-marketplace/seed/official` writes one `<slug>.flowplan-template` per built-in template.
+1. In the Flowplan repository: `npm run marketplace-official -- ../flowplan-marketplace/seed/official` writes one `<slug>.flowplan-template` per built-in template. `--only flowlet` writes just the Flowlets (sources in `official-flowlets/` there): without it every package gets the current `minVersion`, which makes a new version of every template.
 2. Commit `seed/official/` here.
 3. The image rebuild (`.github/workflows/docker.yml`) ships the folder as `/app/seed/official`; the next start publishes what is new or changed (`lib/official.ts`, called from `instrumentation.ts`). By hand: `npm run seed-official [-- <folder>]` (uses `MARKETPLACE_DATA_DIR`).
 
@@ -152,6 +152,7 @@ Per file – the file name without `.flowplan-template` is the template's stable
 - **unchanged** → nothing;
 - **unpublished by an admin** → left alone, also when the file changes (republish it in flowplan-admin to get updates again);
 - **fails the normal package checks**, or the kind changed → skipped with a warning in the log; the other files and the start go on;
+- **a Flowlet while `MARKETPLACE_FLOWLET_KEY` is not set** → nothing is saved, one line in the log; the first start with the key signs and publishes it. A new key signs the published ones again, without a new version;
 - **removed from the folder** → the template stays as it is (unpublish it in flowplan-admin).
 
 Metadata an admin edited in flowplan-admin is kept across these updates ([Editing as admin](#editing-as-admin)). The metadata comes from `template.json`; two optional fields there: `license` (default `CC0-1.0`) and `changelog`. Every change is in the audit log with actor `seed` (`official_created`, `official_updated`; `official_skipped` and `official_invalid` once per file content). Demo mode (`npm run demo`) loads the folder too.
