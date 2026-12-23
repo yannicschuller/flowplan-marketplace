@@ -9,8 +9,8 @@ import { seedOfficial } from "../lib/official";
 import { handle } from "../lib/http";
 import { previewRoute } from "../lib/routes";
 import { publicTemplate } from "../lib/store";
-import { all } from "../lib/db";
-import { TemplateCard } from "../components/template-card";
+import { all, run } from "../lib/db";
+import { shownPreviews, TemplateCard } from "../components/template-card";
 import { blankPreview, drawPreview, DRAWN_KINDS } from "../lib/drawn-preview";
 
 // Well-formed enough for a browser: tags close, no script, handler, link or style.
@@ -36,7 +36,7 @@ test("every official template without pictures gets one of its own content", asy
   const drawn = new Set<string>();
   for (const slug of slugs) {
     const row = publicTemplate(slug)!;
-    if (!DRAWN_KINDS.includes(row.kind) || row.previews !== "[]") continue;
+    if (!DRAWN_KINDS.includes(row.kind) || shownPreviews(row).length) continue;
     const html = renderToStaticMarkup(createElement(TemplateCard, { row, locale: "de" }));
     assert.match(html, new RegExp(`src="/api/templates/${slug}/previews/0\\?`));
     const r = await handle(() => previewRoute(req(`/api/templates/${slug}/previews/0?version=1`), slug, 0));
@@ -48,7 +48,12 @@ test("every official template without pictures gets one of its own content", asy
     assert.notEqual(svg, blankPreview(), slug);
     drawn.add(svg);
   }
-  assert.ok(drawn.size > 70, "no two alike");
+  assert.ok(drawn.size > 90, "no two alike");
+  // Pictures an admin gave a built-in template win.
+  const own = all<{ slug: string }>("SELECT t.slug FROM templates t JOIN versions v ON v.template_id=t.id WHERE t.kind='database' AND v.previews<>'[]'")[0].slug;
+  assert.equal(shownPreviews(publicTemplate(own)!).length, 0);
+  run("UPDATE templates SET admin_overrides=? WHERE slug=?", JSON.stringify({ previews: true }), own);
+  assert.equal(shownPreviews(publicTemplate(own)!).length, 1);
   assert.equal((await handle(() => previewRoute(req("/api/templates/none/previews/0"), "none", 0))).status, 404);
 });
 

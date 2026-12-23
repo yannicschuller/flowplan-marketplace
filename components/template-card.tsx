@@ -11,12 +11,18 @@ import { DownloadSimple } from "@phosphor-icons/react/dist/ssr/DownloadSimple";
 export const previewSrc = (slug: string, version: { number: number; sha256: string }, n = 1) =>
   `/api/templates/${slug}/previews/${n}?version=${version.number}&r=${version.sha256.slice(0, 12)}`;
 
-// Without one: drawn from the template's content (lib/drawn-preview.ts).
-const drawnSrc = (slug: string, version: { number: number; sha256: string }) => `${previewSrc(slug, version, 0)}&d=${DRAWING}`;
+// The pictures to show. None: drawn from the content (lib/drawn-preview.ts).
+// The built-in documents and databases are drawn too, unlike their packages'
+// plain page pictures, unless an admin gave them pictures of their own.
+export function shownPreviews(row: PublicRow): PreviewInfo[] {
+  if (row.official && (row.kind === "document" || row.kind === "database") && !("previews" in parseJsonColumn<Record<string, unknown>>(row.admin_overrides, {}))) return [];
+  return parseJsonColumn<PreviewInfo[]>(row.previews, []);
+}
+export const drawnSrc = (slug: string, version: { number: number; sha256: string }) => `${previewSrc(slug, version, 0)}&d=${DRAWING}`;
 
 export function TemplateCard({ row, locale }: { row: PublicRow; locale: Locale }) {
   const t = translate(locale);
-  const previews = parseJsonColumn<PreviewInfo[]>(row.previews, []);
+  const previews = shownPreviews(row);
   return (
     <article className="card">
       <Link href={`/t/${row.slug}`} className="card-link">

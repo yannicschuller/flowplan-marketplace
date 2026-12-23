@@ -305,7 +305,8 @@ function blocksOf(html: string): Block[] {
 function drawDocument(data: Obj, title: string) {
   const blocks = blocksOf(str(data.html));
   // Nothing that is text (a diagram, an embed): an empty page's lines.
-  if (!blocks.length) for (let i = 0; i < 9; i++) blocks.push({ kind: i % 4 ? "p" : "h", level: 2, text: "" });
+  const diagram = !blocks.length && /drawio|diagram|mermaid/i.test(str(data.html).slice(0, 60_000));
+  if (!blocks.length && !diagram) for (let i = 0; i < 9; i++) blocks.push({ kind: i % 4 ? "p" : "h", level: 2, text: "" });
   const x = 74,
     w = DRAWN.w - 2 * x;
   let out = rect(x - 32, 27, w + 64, 320, "#17172b", 12).replace("/>", ' opacity=".06"/>') + rect(x - 32, 24, w + 64, 320, PAPER, 12, LINE);
@@ -359,6 +360,10 @@ function drawDocument(data: Obj, title: string) {
       y += 15 * Math.max(0, lines.length - 1);
     }
   }
+  if (diagram)
+    out +=
+      `<path d="M240 122v22M240 180v14H140v18M240 194h100v18" fill="none" stroke="${FAINT}" stroke-width="1.5"/>` +
+      ([[190, 88, 0], [190, 144, 5], [90, 212, 1], [290, 212, 2]] as const).map(([bx, by, tone]) => rect(bx, by, 100, 36, TONES[tone][0], 8, TONES[tone][1]) + rect(bx + 24, by + 15, 52, 6, TONES[tone][1], 3).replace("/>", ' opacity=".45"/>')).join("");
   return svg(["#f4f0e6", "#e9f0f7", "#f3ecf9", "#eaf3ec"][hash(title) % 4], out);
 }
 

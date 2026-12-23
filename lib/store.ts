@@ -386,12 +386,13 @@ export type PublicRow = VersionRow & {
   t_downloads: number;
   opens: number;
   featured_rank: number | null;
+  admin_overrides: string;
   author_name: string;
   author_handle: string;
   // 1: published by the built-in author "Flowplan" (lib/official.ts).
   official: number;
 };
-const PUBLIC_SELECT = `SELECT v.*, t.id AS t_id, t.slug, t.kind, t.published_at AS t_published_at, t.updated_at AS t_updated_at, t.downloads AS t_downloads, t.opens, t.featured_rank, u.name AS author_name, u.handle AS author_handle, u.system AS official ${PUBLIC_JOIN}`;
+const PUBLIC_SELECT = `SELECT v.*, t.id AS t_id, t.slug, t.kind, t.published_at AS t_published_at, t.updated_at AS t_updated_at, t.downloads AS t_downloads, t.opens, t.featured_rank, t.admin_overrides, u.name AS author_name, u.handle AS author_handle, u.system AS official ${PUBLIC_JOIN}`;
 
 // The title a visitor sees (lib/i18n.ts localTitle), in SQL; without a
 // locale (the public API) the template's own title.
