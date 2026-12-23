@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, createPublicKey, generateKeyPairSync, verify, type KeyObject } from "node:crypto";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ADMIN_TOKEN, req, useTempData } from "./helpers";
@@ -16,7 +16,7 @@ import { bundleHash } from "../lib/flowlet-bundle";
 import { resignFlowlets } from "../lib/flowlet-publish";
 import { keyId, signedMessage } from "../lib/flowlet-sign";
 import { scanPackage } from "../lib/security-scan";
-import { seedOfficial } from "../lib/official";
+import { seedOfficial, seedSummary } from "../lib/official";
 import { downloadable, publicTemplate, slugInUse, uniqueSlug } from "../lib/store";
 import { readPackage } from "../lib/storage";
 import { readZip, writeZip } from "../lib/zip";
@@ -288,18 +288,66 @@ test("the review: files to read, and what an update changes", async () => {
   assert.equal((await call("GET", `submissions/${update.data.versionId}/files/99`)).status, 404);
 });
 
-test("official Flowlets are signed as well, and skipped without a key", async () => {
+test("official Flowlets wait for the key, without holding up the rest, and are signed then", async () => {
   const dir = mkdtempSync(join(tmpdir(), "official-"));
   writeFileSync(join(dir, "official-tasks.flowplan-template"), flowletPackage());
-  const log = { info() {}, warn() {} };
+  writeFileSync(join(dir, "zz-official-doc.flowplan-template"), docPackage());
+  const lines: string[] = [];
+  const log = { info: (line: string) => void lines.push(line), warn: (line: string) => void lines.push(`warn ${line}`) };
+  const results = async () => (await seedOfficial({ dir, log })).map((o) => o.result);
   useKey(null);
-  assert.equal((await seedOfficial({ dir, log }))[0].result, "invalid");
+  assert.deepEqual(await results(), ["waiting", "created"]);
   assert.equal(publicTemplate("official-tasks"), null);
+  assert.equal(one("SELECT 1 FROM templates WHERE official_key='official-tasks'"), undefined, "nothing half made");
+  assert.match(lines[0], /^Official template official-tasks.*MARKETPLACE_FLOWLET_KEY/);
+  const waiting = await seedOfficial({ dir, log });
+  assert.deepEqual(waiting.map((o) => o.result), ["waiting", "unchanged"]);
+  assert.match(seedSummary(waiting), /1 waiting for the signing key, 0 invalid/);
+  // A key that is none is a mistake to see, but holds up nothing else either.
+  useKey("not a key");
+  assert.deepEqual(await results(), ["invalid", "unchanged"]);
   useKey(key.env);
-  assert.equal((await seedOfficial({ dir, log }))[0].result, "created");
+  assert.deepEqual(await results(), ["created", "unchanged"]);
   const row = publicTemplate("official-tasks")!;
   assert.equal(await valid(row.id), true);
   assert.equal((await stored(row.id)).manifest.author.handle, "flowplan");
+  assert.deepEqual(await results(), ["unchanged", "unchanged"]);
+  // Another key: signed again as the same version, the file still counts as unchanged.
+  const other = newKey();
+  useKey(other.env);
+  await resignFlowlets(audit);
+  assert.equal(publicTemplate("official-tasks")!.id, row.id);
+  assert.equal(await valid(row.id, other.publicKey), true);
+  assert.deepEqual(await results(), ["unchanged", "unchanged"]);
+  useKey(key.env);
+  await resignFlowlets(audit);
+  // A changed file is a new, signed version.
+  writeFileSync(join(dir, "official-tasks.flowplan-template"), flowletPackage({ version: "1.0.1" }));
+  assert.deepEqual(await results(), ["updated", "unchanged"]);
+  const next = publicTemplate("official-tasks")!;
+  assert.notEqual(next.id, row.id);
+  assert.equal(await valid(next.id), true);
+});
+
+test("seed/official: the Flowlets are clean, published with their pictures, and signed", async () => {
+  const from = new URL("../seed/official/", import.meta.url);
+  const dir = mkdtempSync(join(tmpdir(), "official-"));
+  const files = readdirSync(from).filter((n) => n.startsWith("flowlet-"));
+  assert.equal(files.length, 6);
+  for (const file of files) {
+    const bytes = readFileSync(new URL(file, from));
+    assert.deepEqual((await scanPackage(bytes)).findings.filter((f) => f.severity !== "info"), [], file);
+    writeFileSync(join(dir, file), bytes);
+  }
+  const outcomes = await seedOfficial({ dir, log: { info() {}, warn() {} } });
+  assert.deepEqual(outcomes.map((o) => o.reason ?? o.result), files.map(() => "created"));
+  for (const { slug } of outcomes) {
+    const row = publicTemplate(slug!)!;
+    assert.equal(await valid(row.id), true, slug);
+    const version = one<{ previews: string; min_version: string }>("SELECT previews,min_version FROM versions WHERE id=?", row.id)!;
+    assert.equal(JSON.parse(version.previews).length, 2, slug);
+    assert.equal(version.min_version, "0.16.0", slug);
+  }
 });
 
 test("stats name the public key for Flowplan, never the private one", async () => {

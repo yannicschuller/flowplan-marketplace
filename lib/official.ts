@@ -10,6 +10,8 @@
 //   known key, same SHA-256      → nothing
 //   template unpublished by an admin → left alone (never published again)
 //   package fails the checks     → skipped with a warning; the rest goes on
+//   Flowlet without a signing key → waits: published by the first start that
+//                                  has MARKETPLACE_FLOWLET_KEY
 // A file that disappears leaves its template as it is.
 //
 // Metadata an admin edited in flowplan-admin (templates.admin_overrides,
@@ -50,7 +52,7 @@ export function officialAuthor(): User {
   return one<User>("SELECT * FROM users WHERE id=?", id)!;
 }
 
-export type SeedResult = "created" | "updated" | "unchanged" | "skipped" | "invalid";
+export type SeedResult = "created" | "updated" | "unchanged" | "skipped" | "waiting" | "invalid";
 export type SeedOutcome = { file: string; key: string; result: SeedResult; slug?: string; version?: number; reason?: string };
 type Log = Pick<Console, "info" | "warn">;
 
@@ -194,11 +196,13 @@ export async function seedOfficial(opts: { dir?: string; log?: Log } = {}): Prom
     try {
       outcome = await seedFile(dir, file);
     } catch (error) {
-      outcome = { file, key: file.slice(0, -PACKAGE_EXTENSION.length), result: "invalid", reason: error instanceof Error ? error.message : String(error) };
+      // Nothing was saved (one transaction per file): the next start tries again.
+      const waiting = error instanceof HttpError && error.code === "signing_off";
+      outcome = { file, key: file.slice(0, -PACKAGE_EXTENSION.length), result: waiting ? "waiting" : "invalid", reason: error instanceof Error ? error.message : String(error) };
     }
     outcomes.push(outcome);
     if (outcome.result === "invalid") log.warn(`Official template ${file} skipped: ${outcome.reason}`);
-    else if (outcome.result === "skipped") log.info(`Official template ${file}: ${outcome.reason}`);
+    else if (outcome.result === "skipped" || outcome.result === "waiting") log.info(`Official template ${file}: ${outcome.reason}`);
     else if (outcome.result !== "unchanged") log.info(`Official template ${file}: ${outcome.result} /t/${outcome.slug} (version ${outcome.version})`);
   }
   return outcomes;
@@ -206,5 +210,5 @@ export async function seedOfficial(opts: { dir?: string; log?: Log } = {}): Prom
 
 export const seedSummary = (outcomes: SeedOutcome[]) => {
   const n = (r: SeedResult) => outcomes.filter((o) => o.result === r).length;
-  return `${outcomes.length} official template file(s): ${n("created")} new, ${n("updated")} updated, ${n("unchanged")} unchanged, ${n("skipped")} left alone, ${n("invalid")} invalid`;
+  return `${outcomes.length} official template file(s): ${n("created")} new, ${n("updated")} updated, ${n("unchanged")} unchanged, ${n("skipped")} left alone, ${n("waiting") ? `${n("waiting")} waiting for the signing key, ` : ""}${n("invalid")} invalid`;
 };
