@@ -2,6 +2,8 @@
 // and Response (app/api/** only forwards to these, tests call them directly).
 import { config } from "./config";
 import { CORS_HEADERS, HttpError, clientIp, cookie, json, readBody, readJson, requireSameOrigin, safeNext, setCookie } from "./http";
+import { createGrant, deleteGrant, requireGrant, revokeGrant, touchGrant } from "./grants";
+import { instanceOrigin } from "./connect";
 import { countDownload, downloadable, editSubmission, movedSlug, parseJsonColumn, publicTemplate, publicTemplates, submit, templateDetail, templateSummary, withdraw, type PreviewInfo } from "./store";
 import { readPackage, readPreview } from "./storage";
 import { IMAGE_MIME } from "./images";
@@ -191,17 +193,17 @@ export async function inspectRoute(request: Request) {
 
 // ---- Authors ----
 
-export async function submitRoute(request: Request) {
-  requireSameOrigin(request);
+// The multipart form of a submission, and what is in it.
+async function submissionForm(request: Request): Promise<FormData> {
   const declared = Number(request.headers.get("content-length") || 0);
   if (declared > LIMITS.packageBytes + 256 * 1024) throw new HttpError(413, "too_large", "The package is larger than 25 MB.");
-  let form: FormData;
   try {
-    form = await request.formData();
+    return await request.formData();
   } catch {
     throw new HttpError(400, "invalid_form", "Expected multipart form data.");
   }
-  const user = requireUser(request, typeof form.get("csrf") === "string" ? (form.get("csrf") as string) : null);
+}
+async function submissionParts(form: FormData) {
   let meta: unknown;
   try {
     meta = JSON.parse(String(form.get("meta") ?? ""));
@@ -214,6 +216,13 @@ export async function submitRoute(request: Request) {
     if (file.size > LIMITS.packageBytes) throw new HttpError(413, "too_large", "The package is larger than 25 MB.");
     bytes = new Uint8Array(await file.arrayBuffer());
   }
+  return { bytes, meta };
+}
+export async function submitRoute(request: Request) {
+  requireSameOrigin(request);
+  const form = await submissionForm(request);
+  const user = requireUser(request, typeof form.get("csrf") === "string" ? (form.get("csrf") as string) : null);
+  const { bytes, meta } = await submissionParts(form);
   const p = new URL(request.url).searchParams;
   const edit = p.get("edit");
   if (edit) return json(await editSubmission(user, edit, bytes, meta));
@@ -229,6 +238,76 @@ export async function profileRoute(request: Request) {
   const body = await readJson(request, 4096);
   renameUser(user.id, String(body.name ?? ""));
   return json({ ok: true });
+}
+
+// ---- Direct submission from a Flowplan (lib/grants.ts, README) ----
+// Called by the browser from the Flowplan's own origin, with the grant's
+// token and never with cookies: the routes above neither know the token nor
+// do these read a session.
+
+// Only an address a Flowplan can have is named, and no credentials.
+export function directCors(request: Request): Record<string, string> {
+  const origin = instanceOrigin(request.headers.get("origin"));
+  return { Vary: "Origin", ...(origin ? { "Access-Control-Allow-Origin": origin } : {}) };
+}
+export const directPreflight = (request: Request) =>
+  new Response(null, {
+    status: 204,
+    headers: { ...directCors(request), "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS", "Access-Control-Allow-Headers": "Authorization", "Access-Control-Max-Age": "600" },
+  });
+// Tells a Flowplan that this marketplace takes direct submissions.
+export const directInfoRoute = () => json({ submit: 1 }, { cors: true });
+
+function grantOf(request: Request) {
+  try {
+    return requireGrant(request);
+  } catch (error) {
+    hit(`grant-failed:${ipKey(clientIp(request))}`, 60, 3600);
+    throw error;
+  }
+}
+// Is the connection still good? (Asked before a package is built and sent.)
+export const directGrantRoute = (request: Request) => json({ ok: true, expiresAt: grantOf(request).grant.expires_at }, { cors: directCors(request) });
+// "Trennen" in Flowplan, and signing out there.
+export function directDisconnectRoute(request: Request) {
+  deleteGrant(grantOf(request).grant.id);
+  return json({ ok: true }, { cors: directCors(request) });
+}
+// A new template, with the same checks and limits as the submit page.
+export async function directSubmitRoute(request: Request) {
+  const { user, grant } = grantOf(request);
+  const { bytes, meta } = await submissionParts(await submissionForm(request));
+  if (!bytes) throw new HttpError(400, "package_missing", "Please add the package.");
+  touchGrant(grant.id);
+  return json(await submit(user, bytes, meta), { status: 201, cors: directCors(request) });
+}
+
+// "Erlauben" in the connect window: signed in, same origin, CSRF token.
+export async function createGrantRoute(request: Request) {
+  const user = requireUser(request);
+  const body = await readJson(request, 4096);
+  const grant = createGrant(user, body.origin);
+  return json({ ...grant, account: { name: user.name } }, { status: 201 });
+}
+// "Entfernen" on /me: a plain form POST (no script needed).
+export async function revokeGrantRoute(request: Request, id: string) {
+  requireSameOrigin(request);
+  const form = await request.formData().catch(() => null);
+  const csrf = form?.get("csrf");
+  let user;
+  try {
+    user = requireUser(request, typeof csrf === "string" ? csrf : null);
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "signed_out") return redirect("/login?next=/me");
+    throw error;
+  }
+  try {
+    revokeGrant(user, id);
+  } catch (error) {
+    // Already gone (removed in Flowplan or run out): nothing left to do.
+    if (!(error instanceof HttpError && error.status === 404)) throw error;
+  }
+  return redirect("/me?disconnected=1#connections");
 }
 
 // "Konto löschen" on /me: a plain form POST (no script needed) with the

@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { pageSession, pageT } from "@/lib/page";
+import { userGrants } from "@/lib/grants";
+import { hostOf } from "@/lib/instance";
 import { findingsOf, mySubmissions, parseJsonColumn } from "@/lib/store";
 import { fieldLabels, type AdminEdit } from "@/lib/edit-labels";
 import { canTransition, statusLabel } from "@/lib/status";
@@ -25,7 +27,7 @@ const messageLabel = (t: T, v: VersionRow) =>
     rejected: t("Abgelehnt – Begründung vom Prüfteam:", "Rejected – reason from the review team:"),
   })[v.status as string] ?? t("Nachricht vom Prüfteam:", "Message from the review team:");
 
-export default async function MePage({ searchParams }: { searchParams: Promise<{ sent?: string; delete?: string; error?: string }> }) {
+export default async function MePage({ searchParams }: { searchParams: Promise<{ sent?: string; delete?: string; error?: string; disconnected?: string }> }) {
   const { t, locale } = await pageT();
   const session = await pageSession();
   if (!session) redirect("/login?next=/me");
@@ -33,6 +35,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
   const sent = sp.sent;
   const confirmDelete = sp.delete === "1";
   const items = mySubmissions(session.user);
+  const grants = userGrants(session.user.id);
   const listedCount = items.filter(({ template: x }) => x.published_version_id && !x.unpublished_at && !x.withdrawn_at).length;
   const versionCount = items.reduce((n, i) => n + i.versions.length, 0);
   return (
@@ -173,6 +176,43 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
         <p>{t("So erscheinst du als Autorin oder Autor bei deinen Vorlagen und auf deinem Profil.", "This is how you appear as the author of your templates and on your profile.")}</p>
         <ProfileForm name={session.user.name} csrf={session.csrf} />
       </section>
+      {(grants.length > 0 || sp.disconnected) && (
+        <section className="section me-card" id="connections" aria-labelledby="connections-title">
+          <h2 id="connections-title">{t("Verbundene Flowplans", "Connected Flowplans")}</h2>
+          <p>
+            {t(
+              "Aus diesen Flowplans kannst du direkt einreichen. Sie dürfen nur neue Vorlagen zur Prüfung schicken; jede Verbindung gilt für einen Browser und läuft von selbst ab.",
+              "You can submit straight from these Flowplans. They may only send new templates for review; each connection is for one browser and runs out by itself.",
+            )}
+          </p>
+          {sp.disconnected && (
+            <p className="notice success" role="status">
+              {t("Verbindung entfernt.", "Connection removed.")}
+            </p>
+          )}
+          {grants.length > 0 && (
+            <ul className="connections">
+              {grants.map((g) => (
+                <li key={g.id}>
+                  <div>
+                    <strong>{hostOf(g.origin)}</strong>
+                    <span className="muted">
+                      {t("Verbunden", "Connected")} {formatDate(locale, g.created_at)} · {g.last_used_at ? `${t("zuletzt benutzt", "last used")} ${formatDate(locale, g.last_used_at)}` : t("noch nicht benutzt", "not used yet")} · {t("läuft ab", "runs out")}{" "}
+                      {formatDate(locale, g.expires_at)}
+                    </span>
+                  </div>
+                  <form action={`/api/me/grants/${g.id}/revoke`} method="post">
+                    <input type="hidden" name="csrf" value={session.csrf} />
+                    <button type="submit" className="button small danger" aria-label={t(`Verbindung mit ${hostOf(g.origin)} entfernen`, `Remove the connection with ${hostOf(g.origin)}`)}>
+                      {t("Entfernen", "Remove")}
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
       <section className="section danger-zone" id="delete" aria-labelledby="delete-title">
         <h2 id="delete-title">{t("Konto löschen", "Delete account")}</h2>
         <p>
