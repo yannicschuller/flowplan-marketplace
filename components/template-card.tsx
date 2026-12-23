@@ -4,11 +4,15 @@ import { OfficialBadge } from "./official-badge";
 import { kindLabel } from "@/lib/catalog";
 import { localTitle, localized, type Locale, translate } from "@/lib/i18n";
 import { parseJsonColumn, type PreviewInfo, type PublicRow } from "@/lib/store";
+import { DRAWING, DRAWN_KINDS } from "@/lib/drawn-preview";
 import { DownloadSimple } from "@phosphor-icons/react/dist/ssr/DownloadSimple";
 
 // `r` (the package's SHA-256 prefix) changes when an admin edits the previews of a version in place.
 export const previewSrc = (slug: string, version: { number: number; sha256: string }, n = 1) =>
   `/api/templates/${slug}/previews/${n}?version=${version.number}&r=${version.sha256.slice(0, 12)}`;
+
+// Without one: drawn from the template's content (lib/drawn-preview.ts).
+const drawnSrc = (slug: string, version: { number: number; sha256: string }) => `${previewSrc(slug, version, 0)}&d=${DRAWING}`;
 
 export function TemplateCard({ row, locale }: { row: PublicRow; locale: Locale }) {
   const t = translate(locale);
@@ -17,9 +21,9 @@ export function TemplateCard({ row, locale }: { row: PublicRow; locale: Locale }
     <article className="card">
       <Link href={`/t/${row.slug}`} className="card-link">
         <div className={`card-preview kind-${row.kind}`}>
-          {previews.length ? (
+          {previews.length || DRAWN_KINDS.includes(row.kind) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={previewSrc(row.slug, row)} alt="" loading="lazy" width={480} height={300} />
+            <img src={previews.length ? previewSrc(row.slug, row) : drawnSrc(row.slug, row)} alt="" loading="lazy" width={480} height={300} />
           ) : (
             <span className="card-placeholder">
               <KindIcon kind={row.kind} size={40} />
