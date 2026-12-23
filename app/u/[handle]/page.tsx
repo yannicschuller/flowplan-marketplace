@@ -4,13 +4,15 @@ import { pageT } from "@/lib/page";
 import { userByHandle } from "@/lib/auth";
 import { publicTemplates } from "@/lib/store";
 import { formatDate } from "@/lib/i18n";
+import { authorShareMetadata } from "@/lib/marketplace-share-image";
 import { TemplateCard } from "@/components/template-card";
 import { OfficialBadge } from "@/components/official-badge";
 
 type Props = { params: Promise<{ handle: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { locale } = await pageT();
   const user = userByHandle((await params).handle);
-  return user ? { title: user.name } : {};
+  return user && !user.blocked_at ? { title: user.name, ...authorShareMetadata(locale, user) } : {};
 }
 
 export default async function AuthorPage({ params }: Props) {

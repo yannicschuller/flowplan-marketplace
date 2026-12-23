@@ -7,6 +7,7 @@ import { movedSlug, parseJsonColumn, publicTemplate, publishedVersions, type Pre
 import { LICENSE_URLS, categoryLabel, kindLabel, languageLabel, licenseLabel, type License } from "@/lib/catalog";
 import { formatBytes, formatDate, localTitle, localized } from "@/lib/i18n";
 import type { Analysis } from "@/lib/package";
+import { templateShareMetadata } from "@/lib/marketplace-share-image";
 import { Markdown } from "@/components/markdown";
 import { KindIcon } from "@/components/kind-icon";
 import { OfficialBadge } from "@/components/official-badge";
@@ -32,7 +33,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await pageT();
   const row = publicTemplate((await params).slug);
   if (!row) return {};
-  return { title: localTitle(locale, row), description: localized(locale, { de: row.summary_de, en: row.summary_en }) };
+  return { title: localTitle(locale, row), description: localized(locale, { de: row.summary_de, en: row.summary_en }), ...templateShareMetadata(locale, row) };
 }
 
 export default async function TemplatePage({ params }: Props) {

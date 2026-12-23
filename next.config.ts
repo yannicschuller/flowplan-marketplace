@@ -18,6 +18,8 @@ const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["node:sqlite", "nodemailer", "yauzl"],
+  // The fonts of the preview images, read when one is drawn (lib/share-image.tsx).
+  outputFileTracingIncludes: { "/**": ["./assets/share/*"] },
   turbopack: { root: process.cwd() },
   ...(process.env.MARKETPLACE_DIST_DIR ? { distDir: process.env.MARKETPLACE_DIST_DIR } : {}),
   async headers() {
