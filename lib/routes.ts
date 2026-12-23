@@ -1,5 +1,7 @@
 // The logic of the public, author and sign-in endpoints, on plain Request
 // and Response (app/api/** only forwards to these, tests call them directly).
+import { DRAWN_KINDS } from "./drawn-preview";
+import { versionDrawing } from "./drawn-viewer";
 import { config } from "./config";
 import { CORS_HEADERS, HttpError, clientIp, cookie, json, readBody, readJson, requireSameOrigin, safeNext, setCookie } from "./http";
 import { createGrant, deleteGrant, requireGrant, revokeGrant, touchGrant } from "./grants";
@@ -119,7 +121,8 @@ export function downloadRoute(request: Request, slug: string) {
   });
 }
 
-export function previewRoute(request: Request, slug: string, n: number) {
+// n = 0: the picture drawn from the content, for a version without pictures.
+export async function previewRoute(request: Request, slug: string, n: number) {
   const p = new URL(request.url).searchParams;
   const found = downloadable(slug, p.get("version") ? Number(p.get("version")) : null);
   const preview = found && parseJsonColumn<PreviewInfo[]>(found.version.previews, []).find((x) => x.n === n);
@@ -127,16 +130,10 @@ export function previewRoute(request: Request, slug: string, n: number) {
     const redirect = moved(request, slug, `/previews/${Math.trunc(n)}`);
     if (redirect) return redirect;
   }
+  const headers = { ...CORS_HEADERS, "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'", "Cache-Control": "public, max-age=86400, immutable" };
+  if (found && n === 0 && DRAWN_KINDS.includes(found.template.kind)) return new Response(await versionDrawing(found.version), { headers: { ...headers, "Content-Type": "image/svg+xml; charset=utf-8" } });
   if (!found || !preview) throw new HttpError(404, "not_found", "Preview not found.");
-  return new Response(new Uint8Array(readPreview(found.version.id, n, preview.type)), {
-    headers: {
-      ...CORS_HEADERS,
-      "Content-Type": IMAGE_MIME[preview.type],
-      "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy": "default-src 'none'",
-      "Cache-Control": "public, max-age=86400, immutable",
-    },
-  });
+  return new Response(new Uint8Array(readPreview(found.version.id, n, preview.type)), { headers: { ...headers, "Content-Type": IMAGE_MIME[preview.type] } });
 }
 
 // The picture of a flashcard deck's sample card n (lib/study-viewer.ts):
