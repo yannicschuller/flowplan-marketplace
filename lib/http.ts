@@ -17,21 +17,24 @@ export const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Max-Age": "86400",
 };
+// true: any origin may read (public GETs); or the headers of one origin
+// (lib/routes.ts directCors).
+type Cors = boolean | Record<string, string>;
 
-export function json(data: unknown, init: { status?: number; headers?: Record<string, string>; cors?: boolean } = {}) {
+export function json(data: unknown, init: { status?: number; headers?: Record<string, string>; cors?: Cors } = {}) {
   return new Response(JSON.stringify(data), {
     status: init.status ?? 200,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
       ...SECURITY_HEADERS,
-      ...(init.cors ? CORS_HEADERS : {}),
+      ...(init.cors === true ? CORS_HEADERS : init.cors || {}),
       ...init.headers,
     },
   });
 }
 
 // Runs a handler and turns known errors into JSON answers.
-export async function handle(fn: () => Promise<Response> | Response, opts: { cors?: boolean } = {}): Promise<Response> {
+export async function handle(fn: () => Promise<Response> | Response, opts: { cors?: Cors } = {}): Promise<Response> {
   try {
     return await fn();
   } catch (error) {

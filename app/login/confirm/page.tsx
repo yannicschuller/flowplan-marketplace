@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import { pageT } from "@/lib/page";
 
-export const metadata: Metadata = { title: "Anmelden / Sign in", robots: { index: false }, referrer: "no-referrer" };
+// same-origin: the address holds the token, so no other site gets it. Not
+// "no-referrer": browsers then send the form below with "Origin: null", which
+// requireSameOrigin refuses.
+export const metadata: Metadata = { title: "Anmelden / Sign in", robots: { index: false }, referrer: "same-origin" };
 
 // The link from the e-mail lands here; only the button uses it up, so mail
 // scanners that open links don't sign anyone in.

@@ -3391,3 +3391,111 @@ dialog.sheet::backdrop {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------- Connect with a Flowplan (/connect) and its list on /me ---------- */
+/* A small window with one question: no header or footer to wander off to. */
+body:has(.connect) :is(.site-header, .site-footer) {
+  display: none;
+}
+body:has(.connect) main {
+  padding: 24px 16px;
+}
+.connect.narrow {
+  margin-top: 0;
+}
+.connect.narrow.panel h1 {
+  font-size: 26px;
+}
+.connect p {
+  margin: 0;
+}
+.connect .notice {
+  margin: 0;
+}
+.connect-icon {
+  color: var(--blue);
+}
+.connect-origin {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  background: var(--blue-light);
+  overflow-wrap: anywhere;
+}
+.connect-origin strong {
+  font-family: var(--font-display);
+  font-size: 22px;
+  line-height: 1.2;
+}
+.connect-origin span {
+  font-size: 13px;
+  color: var(--secondary);
+}
+.connect-http {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.connect-scope {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connect-scope li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 8px;
+}
+.connect-scope svg {
+  margin-top: 3px;
+}
+.connect-scope .yes {
+  color: var(--ok);
+}
+.connect-scope .no {
+  color: var(--err);
+}
+.connect-note,
+.connect-account {
+  font-size: 14px;
+}
+.connect-account {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.connect-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.connections {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connections li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+}
+.connections li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.connections .muted {
+  font-size: 13px;
+}
+.me-card > .notice {
+  margin: 0 0 14px;
+}

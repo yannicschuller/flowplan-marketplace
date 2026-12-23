@@ -11,6 +11,8 @@ export function cleanup(at = Date.now()) {
     // Rate-limit windows are at most a day long.
     rateLimits: Number(run("DELETE FROM rate_limits WHERE window_start < ?", at - 2 * DAY_MS).changes),
     sessions: Number(run("DELETE FROM sessions WHERE expires_at < ?", at).changes),
+    // Connections of a Flowplan (lib/grants.ts).
+    grants: Number(run("DELETE FROM submit_grants WHERE expires_at < ?", at).changes),
     // Sign-in links (15 minutes, once): gone a day after they ran out, so a
     // late click still says "expired" instead of "invalid".
     signInLinks: Number(run("DELETE FROM magic_links WHERE expires_at < ?", at - DAY_MS).changes),

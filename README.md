@@ -163,7 +163,34 @@ Metadata an admin edited in flowplan-admin is kept across these updates ([Editin
 
 **Marketplace → Flowplan** (*In Flowplan öffnen*): before an instance is saved, the box offers the hosted Flowplan as one button (*In app.flowplan.org öffnen*, `MARKETPLACE_DEFAULT_INSTANCE`) with *Eigene Instanz verwenden …* below; a click stores it, so the next visit shows the compact *In <host> öffnen* with *Instanz ändern*. The visitor's own address is entered once (localStorage; https, http only for localhost/private networks with a warning). A Flowplan instance that links to the marketplace appends `#from=<url-encoded origin>`; on any page that origin (same rules) becomes the saved instance, the fragment is removed from the address bar (`history.replaceState`, query and other fragment parts stay) and a one-time notice *Instanz übernommen: <host> · ändern* appears when it changed. The fragment never reaches the server. The page opens `<instance>/#marketplace-import`, waits for `{type: "flowplan-instance-ready", version}` from exactly that window and origin, warns if the version is older than the template's `minVersion`, and posts `{type: "flowplan-marketplace-template", id, version, bytes, sha256, slug, title, kind, author, license, url}` with target origin = the instance's origin. The instance never contacts the marketplace.
 
-The marketplace sends no `Cross-Origin-Opener-Policy` header on purpose: both hand-overs need `window.opener` across origins.
+The marketplace sends no `Cross-Origin-Opener-Policy` header on purpose: both hand-overs and the connect window below need `window.opener` across origins.
+
+## Direct submission
+
+Submitting from Flowplan's publish dialog without the submit page (flowplan#1542; `lib/connect.ts`, `lib/grants.ts`, Flowplan's side: `lib/marketplace-connect.ts`). New submissions only; new versions and edits stay on the marketplace. The contract is version `1` (`GET /api/direct` → `{submit: 1}`); a Flowplan that finds none uses the hand-over above, and an older Flowplan never asks.
+
+**Connecting once.** Flowplan opens `/connect` as a small window; the messages:
+
+| From | Message | |
+|---|---|---|
+| marketplace | `{type: "flowplan-connect-ready"}` | to `window.opener`, target `*`; again after signing in reloaded the page |
+| Flowplan | `{type: "flowplan-connect-request", state}` | `state`: 32–100 characters `A-Za-z0-9_-`, random per request |
+| marketplace | `{type: "flowplan-connect-grant", state, token, expiresAt, account: {name}}` | target = exactly the origin shown and approved |
+| marketplace | `{type: "flowplan-connect-refused", state, reason: "origin" \| "declined"}` | `origin`: this address can't be connected (https only, http only for localhost and private networks) |
+| Flowplan | `{type: "flowplan-connect-done", state}` | stored; without it within 6 seconds the marketplace revokes the grant |
+
+The origin shown is `event.origin` of the request, never a parameter; the first request of the opener is kept and later ones from another origin are ignored. *Allow* is a same-origin request with session and CSRF token and becomes clickable only after the window had the focus for a moment.
+
+**The grant** is a random token bound to one account and one origin, valid for 90 days and for submitting only. The database keeps its SHA-256, the origin, and when it was created, last used and runs out; at most 20 per account (the oldest gives way). It ends on `/me` (*Verbundene Flowplans*), from Flowplan's dialog, when Flowplan signs out, and when the account is blocked or deleted.
+
+**The routes** (`Authorization: Bearer <token>`, no cookies; the request's `Origin` must be the grant's; CORS names that origin, without credentials). An unknown, ended or foreign grant always answers `401 grant_invalid`.
+
+| | |
+|---|---|
+| `GET /api/direct` | `{submit: 1}`, CORS `*` |
+| `GET /api/direct/grant` | `{ok, expiresAt}`: is the grant still good |
+| `DELETE /api/direct/grant` | ends it |
+| `POST /api/direct/submissions` | multipart `meta` (JSON, the fields of the submit form with `license` and `rights: true`) and `package`; the same checks, limits and review as the submit page; `201 {templateId, slug, versionId, number, findings}`, otherwise `{error, message, findings?}` with 401, 413, 422 or 429 |
 
 ## Public API
 
@@ -176,6 +203,10 @@ CORS `*` for GET. Published templates only.
 | `GET /api/templates/:slug/download[?version=N]` | the package (`X-Template-Sha256`, `X-Template-Version`); counts a download for a person's click (`?via=open` an opening from the template page), once per visitor, version and day – crawlers, link previews and scripts (by user agent and Fetch Metadata) don't count (`lib/download-count.ts`); `/robots.txt` keeps crawlers out of `/api/` |
 | `GET /api/templates/:slug/previews/:n[?version=N]` | preview image |
 | `GET /api/templates/:slug/cards/:n[?version=N]` | the picture of a flashcard deck's sample card n ([Flashcard decks](#flashcard-decks)) |
+
+## Preview images
+
+Every page names a preview image for messengers and social networks (`/share-image/<de|en>/…png`, `lib/marketplace-share-image.ts`): a template's title, summary, kind, author and first preview picture, a profile's name and number of public templates, one general image for everything else. Only what is public has one – a listing in review, rejected, withdrawn or taken down answers 404. A changed listing gets a new address (`?v=`). `lib/share-image.tsx` and `assets/share/` (the fonts) are the same in every Flowplan site; nothing is fetched while drawing. Drawing is limited to 300 images per hour and visitor.
 
 ## Admin API
 
@@ -226,9 +257,9 @@ Official templates (see [Official templates](#official-templates)) carry `offici
 
 ## Accounts and retention
 
-**Deleting an account** – by the author on `/me` (*Konto löschen*: a plain form POST to `/api/me/delete` with the session's CSRF token and the handle typed again; the session is checked again) or by the maintainer through `POST /api/admin/users/:id/delete`. It removes, in one transaction: the user row (name, e-mail address, GitHub link), sessions, sign-in links, the account's rate-limit keys, every template of the account with all versions (published ones disappear at once), their download/open counters and the reports about them (deleted with the template – nothing left to act on). After the commit the package and preview files of every version are deleted from the data volume. The audit log keeps its entries, but in entries about the account, its templates and versions the author's name, handle and address are replaced by `gelöschtes Konto` (the address in every entry); the deletion itself is logged as `account_deleted` with counts only. If the account has an e-mail address, a confirmation goes there right after the deletion; the address is not kept anywhere. The built-in author Flowplan can't be deleted. Code: `lib/account.ts`.
+**Deleting an account** – by the author on `/me` (*Konto löschen*: a plain form POST to `/api/me/delete` with the session's CSRF token and the handle typed again; the session is checked again) or by the maintainer through `POST /api/admin/users/:id/delete`. It removes, in one transaction: the user row (name, e-mail address, GitHub link), sessions, connections with Flowplan, sign-in links, the account's rate-limit keys, every template of the account with all versions (published ones disappear at once), their download/open counters and the reports about them (deleted with the template – nothing left to act on). After the commit the package and preview files of every version are deleted from the data volume. The audit log keeps its entries, but in entries about the account, its templates and versions the author's name, handle and address are replaced by `gelöschtes Konto` (the address in every entry); the deletion itself is logged as `account_deleted` with counts only. If the account has an e-mail address, a confirmation goes there right after the deletion; the address is not kept anywhere. The built-in author Flowplan can't be deleted. Code: `lib/account.ts`.
 
-**Retention** (`lib/cleanup.ts`, hourly – a timer started in `instrumentation.ts`, and also when a rate-limit window starts): expired sessions; sign-in links a day after they ran out (until then a late click says "expired"); rate-limit windows older than two days. Everything else stays until the author withdraws or deletes it.
+**Retention** (`lib/cleanup.ts`, hourly – a timer started in `instrumentation.ts`, and also when a rate-limit window starts): expired sessions; expired [connections](#direct-submission) with Flowplan; sign-in links a day after they ran out (until then a late click says "expired"); rate-limit windows older than two days. Everything else stays until the author withdraws or deletes it.
 
 ## Environment
 
@@ -302,7 +333,7 @@ Everything lives in the data volume: `marketplace.db` (+ `-wal`), `packages/`, `
 
 ## Security notes
 
-Strict Content Security Policy with a per-request nonce (`proxy.ts`): no inline scripts or event handlers, no framing, `form-action 'self'`, `base-uri 'none'`. Sessions are random tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https), stored hashed; signed-in writes check the origin and a CSRF token bound to the session. Rate limits: e-mail links (per address and per hashed IP), reports, package checks, submissions, failed admin tokens.
+Strict Content Security Policy with a per-request nonce (`proxy.ts`): no inline scripts or event handlers, no framing, `form-action 'self'`, `base-uri 'none'`. Sessions are random tokens in an `httpOnly`, `SameSite=Lax` cookie (`Secure` on https), stored hashed; signed-in writes check the origin and a CSRF token bound to the session. Grants for [direct submission](#direct-submission) are stored hashed, work only from their own origin and on `/api/direct/*`, and never replace a session. Rate limits: e-mail links (per address and per hashed IP), reports, package checks, submissions, failed admin tokens.
 
 ## License
 

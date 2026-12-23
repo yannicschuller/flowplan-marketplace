@@ -7,9 +7,11 @@ import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { InstanceFromFragment } from "@/components/instance-from-fragment";
 import { translate } from "@/lib/i18n";
+import { generalShareMetadata } from "@/lib/marketplace-share-image";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = translate(await pageLocale());
+  const locale = await pageLocale();
+  const t = translate(locale);
   return {
     metadataBase: new URL(config.publicUrl()),
     title: { default: "Flowplan Marketplace", template: "%s · Flowplan Marketplace" },
@@ -18,6 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
       "Templates, workflows and looks for Flowplan – shared by the community, reviewed before they are published.",
     ),
     applicationName: "Flowplan Marketplace",
+    ...generalShareMetadata(locale),
     icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml" }, { url: "/icons/icon-192.png", type: "image/png", sizes: "192x192" }], apple: "/icons/apple-touch-icon.png" },
   };
 }
