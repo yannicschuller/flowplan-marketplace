@@ -201,7 +201,7 @@ CORS `*` for GET. Published templates only.
 | `GET /api/templates?kind=&category=&q=&lang=&sort=newest\|popular\|updated\|title\|featured&limit=&offset=&author=&official=1` | list (`{templates, total}`); each template has `official: true\|false` and `titles: {de, en}` (the title per interface language, `title` where the package has none; `title` itself stays the template's own and `sort=title` sorts by it) |
 | `GET /api/templates/:slug` | detail with description, versions, analysis |
 | `GET /api/templates/:slug/download[?version=N]` | the package (`X-Template-Sha256`, `X-Template-Version`); counts a download for a person's click (`?via=open` an opening from the template page), once per visitor, version and day – crawlers, link previews and scripts (by user agent and Fetch Metadata) don't count (`lib/download-count.ts`); `/robots.txt` keeps crawlers out of `/api/` |
-| `GET /api/templates/:slug/previews/:n[?version=N]` | preview image |
+| `GET /api/templates/:slug/previews/:n[?version=N]` | preview image; `0`: the picture drawn from the content of a version without pictures (SVG, `lib/drawn-preview.ts`) |
 | `GET /api/templates/:slug/cards/:n[?version=N]` | the picture of a flashcard deck's sample card n ([Flashcard decks](#flashcard-decks)) |
 
 ## Preview images

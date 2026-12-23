@@ -3,7 +3,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import type { Metadata } from "next";
 import { pageT } from "@/lib/page";
 import { config } from "@/lib/config";
-import { movedSlug, parseJsonColumn, publicTemplate, publishedVersions, type PreviewInfo } from "@/lib/store";
+import { movedSlug, parseJsonColumn, publicTemplate, publishedVersions } from "@/lib/store";
 import { LICENSE_URLS, categoryLabel, kindLabel, languageLabel, licenseLabel, type License } from "@/lib/catalog";
 import { formatBytes, formatDate, localTitle, localized } from "@/lib/i18n";
 import type { Analysis } from "@/lib/package";
@@ -13,7 +13,8 @@ import { KindIcon } from "@/components/kind-icon";
 import { OfficialBadge } from "@/components/official-badge";
 import { OpenInFlowplan } from "@/components/open-in-flowplan";
 import { ReportButton } from "@/components/report-button";
-import { previewSrc } from "@/components/template-card";
+import { drawnSrc, previewSrc, shownPreviews } from "@/components/template-card";
+import { DRAWN_KINDS } from "@/lib/drawn-preview";
 import { DownloadSimple } from "@phosphor-icons/react/dist/ssr/DownloadSimple";
 import { ArrowLeft } from "@phosphor-icons/react/dist/ssr/ArrowLeft";
 import { Globe } from "@phosphor-icons/react/dist/ssr/Globe";
@@ -47,7 +48,7 @@ export default async function TemplatePage({ params }: Props) {
     notFound();
   }
   const title = localTitle(locale, row);
-  const previews = parseJsonColumn<PreviewInfo[]>(row.previews, []);
+  const previews = shownPreviews(row);
   const tags = parseJsonColumn<string[]>(row.tags, []);
   const analysis = parseJsonColumn<Analysis>(row.analysis, {});
   const versions = publishedVersions(row.t_id);
@@ -116,6 +117,13 @@ export default async function TemplatePage({ params }: Props) {
             // eslint-disable-next-line @next/next/no-img-element
             <img key={p.n} src={previewSrc(row.slug, row, p.n)} alt={t(`Vorschau ${i + 1} von „${title}“`, `Preview ${i + 1} of "${title}"`)} width={960} height={600} />
           ))}
+        </div>
+      )}
+      {/* Workflows and flashcards are shown themselves, below. */}
+      {!previews.length && !viewer && !study && DRAWN_KINDS.includes(row.kind) && (
+        <div className="gallery count-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={drawnSrc(row.slug, row)} alt={t(`Vorschau von „${title}“`, `Preview of "${title}"`)} width={960} height={600} />
         </div>
       )}
 
