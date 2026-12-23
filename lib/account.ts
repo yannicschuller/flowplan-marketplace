@@ -76,11 +76,12 @@ export async function deleteAccount(
     run("INSERT OR IGNORE INTO retired_slugs(slug,retired_at) SELECT slug,? FROM templates WHERE author_id=? AND kind='flowlet' AND published_at IS NOT NULL", now(), fresh.id);
     run("DELETE FROM templates WHERE author_id=?", fresh.id);
     run("DELETE FROM sessions WHERE user_id=?", fresh.id);
+    run("DELETE FROM submit_grants WHERE user_id=?", fresh.id);
     if (email) {
       run("DELETE FROM magic_links WHERE email=?", email);
       run("DELETE FROM rate_limits WHERE key=?", `login-mail:${sha256(email).slice(0, 24)}`);
     }
-    run("DELETE FROM rate_limits WHERE key=?", `submit:${fresh.id}`);
+    run("DELETE FROM rate_limits WHERE key IN (?,?)", `submit:${fresh.id}`, `grant:${fresh.id}`);
     run("DELETE FROM users WHERE id=?", fresh.id);
     opts.audit(opts.actor, "account_deleted", fresh.id, { author: DELETED_ACCOUNT, ...(opts.reason ? { reason: opts.reason } : {}), ...summary });
   });

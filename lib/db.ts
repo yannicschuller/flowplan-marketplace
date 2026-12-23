@@ -141,6 +141,17 @@ const MIGRATIONS: string[] = [
   // copies recognise an update by the address and the publisher's handle, so
   // nobody else may ever publish under them (lib/store.ts slugInUse).
   `CREATE TABLE retired_slugs (slug TEXT PRIMARY KEY, retired_at INTEGER NOT NULL);`,
+  // 8: grants for submitting straight from a Flowplan (lib/grants.ts).
+  `CREATE TABLE submit_grants (
+     id TEXT PRIMARY KEY,
+     token_hash TEXT NOT NULL UNIQUE,
+     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     origin TEXT NOT NULL,
+     created_at INTEGER NOT NULL,
+     expires_at INTEGER NOT NULL,
+     last_used_at INTEGER
+   );
+   CREATE INDEX submit_grants_user ON submit_grants(user_id);`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

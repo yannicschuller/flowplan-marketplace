@@ -8,7 +8,8 @@ import { EnvelopeSimple } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 
 export type LoginConfig = { github: boolean; email: boolean; demo: boolean };
 
-export function LoginOptions({ config, next }: { config: LoginConfig; next: string }) {
+// mailNext: where the link from the e-mail leads instead (it opens in a tab of its own).
+export function LoginOptions({ config, next, mailNext = next }: { config: LoginConfig; next: string; mailNext?: string }) {
   const t = useT();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<{ step: "idle" | "sending" | "sent" | "error" | "limited"; demoLink?: string }>({ step: "idle" });
@@ -16,7 +17,7 @@ export function LoginOptions({ config, next }: { config: LoginConfig; next: stri
   async function sendLink(e: React.FormEvent) {
     e.preventDefault();
     setState({ step: "sending" });
-    const r = await fetch("/api/auth/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, next }) }).catch(() => null);
+    const r = await fetch("/api/auth/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, next: mailNext }) }).catch(() => null);
     const data = (await r?.json().catch(() => ({}))) as { demoLink?: string };
     if (r?.ok) setState({ step: "sent", demoLink: data.demoLink });
     else setState({ step: r?.status === 429 ? "limited" : "error" });
