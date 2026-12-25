@@ -2,7 +2,8 @@
 // The package being submitted, kept in IndexedDB so it survives the sign-in
 // redirect (GitHub or the e-mail link) – up to 25 MB, too big for
 // sessionStorage. Dropped after a day or once submitted.
-export type PendingPackage = { name: string; bytes: ArrayBuffer; origin: string | null; at: number };
+// `source`: the server's signed note of the GitHub release it came from.
+export type PendingPackage = { name: string; bytes: ArrayBuffer; origin: string | null; source?: string; at: number };
 
 const DB = "flowplan-marketplace";
 const STORE = "pending";

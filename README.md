@@ -9,7 +9,7 @@
 A Next.js 16 app (App Router, TypeScript strict) with one SQLite database (`node:sqlite`) and its files in one data directory.
 
 - **Browse** (`/`, `/t/<slug>`, `/u/<author>`): featured, newest, popular, categories, search; template pages with previews, description (German or English by the visitor's language), author, licence, version history, download counts, *In Flowplan öffnen*, *Herunterladen*, *Melden*.
-- **Submit** (`/submit`, `/me`): upload a `.flowplan-template` file or receive it from a Flowplan instance; automatic checks; licence (CC BY 4.0 by default, CC0, MIT) and rights confirmation; status per version with the review team's message (changes requested, rejected, unpublished with reason – the only channel for GitHub-only accounts), edit, new version, withdraw; *Konto löschen* / *Delete account* (see [Accounts and retention](#accounts-and-retention)).
+- **Submit** (`/submit`, `/me`): upload a `.flowplan-template` file, receive it from a Flowplan instance or [take it from a GitHub release](#packages-from-github); automatic checks; licence (CC BY 4.0 by default, CC0, MIT) and rights confirmation; status per version with the review team's message (changes requested, rejected, unpublished with reason – the only channel for GitHub-only accounts), edit, new version, withdraw; *Konto löschen* / *Delete account* (see [Accounts and retention](#accounts-and-retention)).
 - **Review** happens in flowplan-admin through the [admin API](#admin-api).
 - Languages: German and English (browser language; *DE / EN* switch in the header and in the footer, both `/lang/de|en?next=<path>`, which only sets the language cookie).
 - Privacy: no trackers, no visitor cookies (only the language choice when a visitor picks one), IP addresses only as a daily HMAC for rate limits, only anonymous download/open counters.
@@ -191,6 +191,15 @@ The origin shown is `event.origin` of the request, never a parameter; the first 
 | `GET /api/direct/grant` | `{ok, expiresAt}`: is the grant still good |
 | `DELETE /api/direct/grant` | ends it |
 | `POST /api/direct/submissions` | multipart `meta` (JSON, the fields of the submit form with `license` and `rights: true`) and `package`; the same checks, limits and review as the submit page; `201 {templateId, slug, versionId, number, findings}`, otherwise `{error, message, findings?}` with 401, 413, 422 or 429 |
+
+## Packages from GitHub
+
+Authors signed in with GitHub can submit from a public repository of their own (flowplan#1781; `lib/github-source.ts`). On `/submit` they name it (`owner/name` or its address); the server takes the `.flowplan-template` file of the **newest release** (GitHub's "latest": no drafts, no pre-releases), with several of them the author picks one. From there it is a submission like any other: same checks, same form, same review. Later, *Aus GitHub aktualisieren* / *Update from GitHub* on `/me` fetches the newest release as a new version. Nothing is watched or submitted by itself.
+
+- `POST /api/github/package` (session, CSRF token, JSON `{repo, asset?, template?}`) answers the package's bytes with `X-Package-Source`, or `{choose: [names], repo}`. Errors: `github_account`, `not_your_repo`, `invalid_repo`, `repo_missing`, `no_release`, `no_package`, `no_update` (the template already has this package), `too_large`, `github_unreachable`. 30 requests an hour per account.
+- Own repository: its owner's GitHub id is the account's (not the login, which can change hands). Repositories of organizations are not covered.
+- `X-Package-Source` is a signed note (repository, tag, file, SHA-256, account, valid for a day) that the form sends along as `source`. Only a note for exactly the submitted bytes counts, otherwise the version is a plain upload. It is stored in `versions.source` and shown on the template page (*Quelle* / *Source*), in the public API and in the admin API (`source`, `null` for uploads). Another package drops it, new details keep it.
+- The server asks only `api.github.com` and GitHub's download hosts, also after a redirect. With `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` set they are sent to the API for its higher rate limit; no access to anybody's account is asked for or kept.
 
 ## Public API
 

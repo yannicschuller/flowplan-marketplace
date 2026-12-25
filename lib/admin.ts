@@ -2,6 +2,7 @@
 // MARKETPLACE_ADMIN_TOKEN, JSON in and out, every change in the audit log
 // (who = the token's label, plus the person flowplan-admin names in the
 // optional X-Admin-User header).
+import { sourceOf } from "./github-source";
 import { adminWorkflowViewer } from "./workflow-viewer";
 import { adminStudy, imageResponse, versionStudyImage } from "./study-viewer";
 import { all, now, one, run, transaction } from "./db";
@@ -96,6 +97,8 @@ function submissionSummary(v: VersionWithTemplate) {
     changelog: v.changelog,
     size: v.size,
     sha256: v.sha256,
+    // The GitHub release the author submitted it from (lib/github-source.ts), or null.
+    source: sourceOf(v),
     previewCount: previews.length,
     findings,
     findingCounts: counts(findings),

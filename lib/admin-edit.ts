@@ -441,6 +441,7 @@ export async function replacePackage(scope: EditScope, id: string, request: Requ
     const meta = formOf(t.version);
     const { bytes, check } = await rebuild(t, inspection, meta, t.template.slug, t.version.number, previews);
     saveInPlace(t, meta, check, bytes, edit);
+    run("UPDATE versions SET source='' WHERE id=?", t.version.id);
     audit(actor, "admin_package_replaced", t.version.id, { ...auditBase(t), sha256: check.sha256, size: bytes.length, uploaded: inspection.sha256 }, at);
     const security = await recordReplacement(t.version.id, null, actor, audit);
     return { ...answer(t, { changed: ["package"], newVersion: false }), security };

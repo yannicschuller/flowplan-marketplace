@@ -9,6 +9,7 @@ import { slugify, type User } from "./auth";
 import { buildPackage, forSubmission, inspectPackage, LIMITS, minVersionFor, versionPattern, type Analysis, type Finding, type Inspection } from "./package";
 import { readPackage, savePackage, savePreviews } from "./storage";
 import { PENDING, transition, type Status } from "./status";
+import { sourceFromToken, sourceOf } from "./github-source";
 import { hit } from "./rate-limit";
 import { config, requireEnglishTitle } from "./config";
 import type { ImageType } from "./images";
@@ -68,6 +69,8 @@ export type VersionRow = {
   published_at: number | null;
   // Edits made in flowplan-admin (JSON list of AdminEdit, lib/admin-edit.ts).
   admin_edits: string;
+  // The GitHub release the package came from (JSON, lib/github-source.ts), or ''.
+  source: string;
 };
 export type PreviewInfo = { n: number; type: ImageType };
 
@@ -205,12 +208,13 @@ const rejectFindings = (inspection: Inspection) => {
 };
 
 // A new template, or a new version of one of the author's templates.
-export async function submit(user: User, packageBytes: Uint8Array, formInput: unknown, opts: { templateId?: string | null } = {}) {
+export async function submit(user: User, packageBytes: Uint8Array, formInput: unknown, opts: { templateId?: string | null; source?: unknown } = {}) {
   const form = parseAuthorForm(formInput);
   hit(`submit:${user.id}`, 20, 86_400);
   const inspection = forSubmission(await inspectPackage(packageBytes));
   rejectFindings(inspection);
   const kind = inspection.manifest!.kind;
+  const source = sourceFromToken(user, opts.source, packageBytes);
   const at = now();
   return transaction(() => {
     let template: TemplateRow;
@@ -247,6 +251,7 @@ export async function submit(user: User, packageBytes: Uint8Array, formInput: un
     const bytes = store(version, template, user, inspection, form);
     const f = versionFields(form, inspection, bytes);
     insertVersion(version, template.id, f, "submitted", at);
+    if (source) run("UPDATE versions SET source=? WHERE id=?", JSON.stringify(source), version.id);
     run("UPDATE templates SET updated_at=? WHERE id=?", at, template.id);
     return { templateId: template.id, slug: template.slug, versionId: version.id, number, findings: inspection.findings };
   });
@@ -292,7 +297,7 @@ export const nextVersionNumber = (templateId: string) => (one<{ n: number | null
 // Changing a submission that waits (submitted) or came back (changes
 // requested → submitted again). Without a new package the stored one is
 // checked again and rewritten with the new metadata.
-export async function editSubmission(user: User, versionId: string, packageBytes: Uint8Array | null, formInput: unknown) {
+export async function editSubmission(user: User, versionId: string, packageBytes: Uint8Array | null, formInput: unknown, sourceNote?: unknown) {
   const form = parseAuthorForm(formInput);
   hit(`submit:${user.id}`, 40, 86_400);
   const version = requireOwnVersion(user, versionId);
@@ -332,6 +337,11 @@ export async function editSubmission(user: User, versionId: string, packageBytes
     at,
     version.id,
   );
+  // Another package has another source; new details alone keep it.
+  if (packageBytes) {
+    const source = sourceFromToken(user, sourceNote, packageBytes);
+    run("UPDATE versions SET source=? WHERE id=?", source ? JSON.stringify(source) : "", version.id);
+  }
   return { templateId: template.id, slug: template.slug, versionId: version.id, number: version.number, status: next, findings: inspection.findings };
 }
 
@@ -521,6 +531,11 @@ export function templateSummary(row: PublicRow) {
     downloadUrl: `${config.publicUrl()}/api/templates/${row.slug}/download`,
   };
 }
+// The repository and release of a version, or null.
+const publicSource = (v: VersionRow) => {
+  const s = sourceOf(v);
+  return s && { repo: s.repo, tag: s.tag, url: s.url, releaseUrl: s.releaseUrl };
+};
 export function templateDetail(row: PublicRow) {
   return {
     ...templateSummary(row),
@@ -528,6 +543,7 @@ export function templateDetail(row: PublicRow) {
     size: row.size,
     sha256: row.sha256,
     analysis: parseJsonColumn<Analysis>(row.analysis, {}),
+    source: publicSource(row),
     versions: publishedVersions(row.t_id).map((v) => ({
       number: v.number,
       publishedAt: v.published_at ? new Date(v.published_at).toISOString() : null,
@@ -535,6 +551,7 @@ export function templateDetail(row: PublicRow) {
       minVersion: v.min_version,
       size: v.size,
       sha256: v.sha256,
+      source: publicSource(v),
       downloadUrl: `${config.publicUrl()}/api/templates/${row.slug}/download?version=${v.number}`,
     })),
   };

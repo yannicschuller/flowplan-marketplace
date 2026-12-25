@@ -5,6 +5,7 @@ import { pageSession, pageT } from "@/lib/page";
 import { userGrants } from "@/lib/grants";
 import { hostOf } from "@/lib/instance";
 import { findingsOf, mySubmissions, parseJsonColumn } from "@/lib/store";
+import { sourceOf } from "@/lib/github-source";
 import { fieldLabels, type AdminEdit } from "@/lib/edit-labels";
 import { canTransition, statusLabel } from "@/lib/status";
 import { kindLabel } from "@/lib/catalog";
@@ -101,6 +102,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                   <h2>{listed ? <Link href={`/t/${template.slug}`}>{versions.find((v) => v.id === template.published_version_id)?.title ?? versions[0].title}</Link> : versions[0].title}</h2>
                   {template.unpublished_at && <span className="status unpublished">{t("Vom Team zurückgezogen", "Taken down by the team")}</span>}
                   {template.withdrawn_at && <span className="status withdrawn">{t("Zurückgezogen", "Withdrawn")}</span>}
+                  {listed && !pending && session.user.github_id && sourceOf(versions.find((v) => v.id === template.published_version_id)!) && (
+                    <Link href={`/submit?template=${template.id}&github=1`} className="button small github-update">
+                      {t("Aus GitHub aktualisieren", "Update from GitHub")}
+                    </Link>
+                  )}
                   {listed && !pending && (
                     <Link href={`/submit?template=${template.id}`} className="button small">
                       {t("Neue Version", "New version")}
@@ -118,6 +124,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                 <ol className="version-list">
                   {versions.map((v) => {
                     const findings = findingsOf(v).filter((f) => f.level !== "info");
+                    const source = sourceOf(v);
                     return (
                       <li key={v.id} id={`v-${v.id}`} className={sent === v.id ? "highlight" : ""}>
                         <div className="version-line">
@@ -127,6 +134,11 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                             </span>
                             <span className={`status ${v.status}`}>{statusLabel(t, v.status)}</span>
                             <span className="muted">{formatDate(locale, v.updated_at)}</span>
+                            {source && (
+                              <a className="muted" href={source.releaseUrl} target="_blank" rel="noopener noreferrer">
+                                GitHub {source.tag}
+                              </a>
+                            )}
                           </span>
                           <span className="version-actions">
                             {canTransition(v.status, v.status === "changes_requested" ? "resubmit" : "edit", "author") && (

@@ -2126,6 +2126,41 @@ dialog.sheet::backdrop {
   opacity: 0;
   cursor: pointer;
 }
+.github-package {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: end;
+}
+@media (max-width: 640px) {
+  .github-package {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.github-package > small {
+  color: var(--secondary);
+}
+.github-package > small,
+.github-package > .notice,
+.github-choices {
+  grid-column: 1 / -1;
+}
+.github-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.github-choices p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.github-choices .button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.template-side .meta dd {
+  overflow-wrap: anywhere;
+}
 .findings {
   list-style: none;
   padding: 0;
@@ -2162,6 +2197,7 @@ dialog.sheet::backdrop {
   color: var(--secondary);
 }
 .findings.compact .finding {
+  display: block;
   padding: 5px 10px;
   font-size: 13px;
 }
@@ -2293,6 +2329,12 @@ dialog.sheet::backdrop {
   .submission-head .button {
     grid-column: 2;
     grid-row: 1;
+  }
+  /* Two buttons don't fit beside the kind: this one goes below the title. */
+  .submission-head .button.github-update {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    justify-self: start;
   }
   .submission-head .status {
     grid-column: 1 / -1;
