@@ -6,6 +6,7 @@ import { config } from "@/lib/config";
 import { movedSlug, parseJsonColumn, publicTemplate, publishedVersions } from "@/lib/store";
 import { LICENSE_URLS, categoryLabel, kindLabel, languageLabel, licenseLabel, type License } from "@/lib/catalog";
 import { formatBytes, formatDate, localTitle, localized } from "@/lib/i18n";
+import { sourceOf } from "@/lib/github-source";
 import type { Analysis } from "@/lib/package";
 import { templateShareMetadata } from "@/lib/marketplace-share-image";
 import { Markdown } from "@/components/markdown";
@@ -56,6 +57,7 @@ export default async function TemplatePage({ params }: Props) {
   const description = wanted || row.description_de || row.description_en;
   const otherLanguage = !wanted && !!description;
   const wf = analysis.workflow;
+  const source = sourceOf(row);
   const viewer = row.kind === "workflow" ? await versionViewer(row, locale) : null;
   // A flashcard deck: its sample cards (lib/study-viewer.ts).
   const study = row.kind === "database" ? await versionStudy(row) : null;
@@ -237,6 +239,16 @@ export default async function TemplatePage({ params }: Props) {
             </dd>
             <dt>{t("Größe", "Size")}</dt>
             <dd>{formatBytes(row.size)}</dd>
+            {source && (
+              <>
+                <dt>{t("Quelle", "Source")}</dt>
+                <dd>
+                  <a href={source.releaseUrl} rel="noopener noreferrer nofollow ugc">
+                    {source.repo} · {source.tag}
+                  </a>
+                </dd>
+              </>
+            )}
           </dl>
           {tags.length > 0 && (
             <ul className="tags" aria-label={t("Schlagwörter", "Tags")}>

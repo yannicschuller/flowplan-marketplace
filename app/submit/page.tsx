@@ -4,6 +4,8 @@ import { one } from "@/lib/db";
 import { config, requireEnglishTitle } from "@/lib/config";
 import { mailConfigured } from "@/lib/mail";
 import { parseJsonColumn, type TemplateRow, type VersionRow } from "@/lib/store";
+import { sourceOf } from "@/lib/github-source";
+import type { GithubStart } from "@/components/github-package";
 import { SubmitForm, type Fields, type SubmitMode } from "@/components/submit-form";
 
 export const metadata: Metadata = { title: "Einreichen / Submit", robots: { index: false } };
@@ -26,12 +28,13 @@ const fieldsOf = (v: VersionRow): Fields => ({
   changelog: v.changelog,
 });
 
-export default async function SubmitPage({ searchParams }: { searchParams: Promise<{ template?: string; edit?: string }> }) {
+export default async function SubmitPage({ searchParams }: { searchParams: Promise<{ template?: string; edit?: string; github?: string }> }) {
   await pageT();
   const session = await pageSession();
   const sp = await searchParams;
   let mode: SubmitMode = { type: "new" };
   let initial: Fields | null = null;
+  let githubStart: GithubStart | null = null;
   if (session && sp.edit) {
     const v = one<VersionRow & { author_id: string; kind: string }>("SELECT v.*, t.author_id, t.kind FROM versions v JOIN templates t ON t.id=v.template_id WHERE v.id=?", sp.edit);
     if (v && v.author_id === session.user.id && (v.status === "submitted" || v.status === "changes_requested")) {
@@ -44,12 +47,15 @@ export default async function SubmitPage({ searchParams }: { searchParams: Promi
     if (tpl && v && tpl.author_id === session.user.id && !tpl.withdrawn_at) {
       mode = { type: "version", templateId: tpl.id, title: v.title, kind: tpl.kind };
       initial = { ...fieldsOf(v), changelog: "" };
+      const source = sourceOf(v);
+      if (source) githubStart = { repo: source.repo, asset: source.asset, auto: sp.github === "1" };
     }
   }
   const query = new URLSearchParams({ restore: "1", ...(sp.template ? { template: sp.template } : {}), ...(sp.edit ? { edit: sp.edit } : {}) });
   return (
     <SubmitForm
-      session={session ? { name: session.user.name, csrf: session.csrf } : null}
+      session={session ? { name: session.user.name, csrf: session.csrf, github: !!session.user.github_id } : null}
+      githubStart={githubStart}
       mode={mode}
       initial={initial}
       login={{ github: !!config.github(), email: mailConfigured() || config.demo(), demo: config.demo() }}

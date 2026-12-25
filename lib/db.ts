@@ -152,6 +152,9 @@ const MIGRATIONS: string[] = [
      last_used_at INTEGER
    );
    CREATE INDEX submit_grants_user ON submit_grants(user_id);`,
+  // 9: where a version's package came from (lib/github-source.ts, JSON);
+  // '' for an upload.
+  `ALTER TABLE versions ADD COLUMN source TEXT NOT NULL DEFAULT '';`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

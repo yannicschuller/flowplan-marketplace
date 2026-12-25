@@ -10,6 +10,7 @@ import { CATEGORIES, DEFAULT_LICENSE, KINDS, LANGUAGES, LICENSES, categoryLabel,
 import { LIMITS } from "@/lib/limits";
 import { formatBytes } from "@/lib/i18n";
 import { clearPending, loadPending, savePending, type PendingPackage } from "./pending-package";
+import { GithubPackage, readSource, type GithubStart } from "./github-package";
 import { LoginOptions, type LoginConfig } from "./login-options";
 import { UploadSimple } from "@phosphor-icons/react/dist/ssr/UploadSimple";
 import { Warning } from "@phosphor-icons/react/dist/ssr/Warning";
@@ -63,7 +64,7 @@ type Inspection = {
 
 const EMPTY: Fields = { titleDe: "", titleEn: "", summaryDe: "", summaryEn: "", descriptionDe: "", descriptionEn: "", category: "other", tags: "", language: "de", minVersion: "0.9.4", license: DEFAULT_LICENSE, rights: false, changelog: "" };
 
-export function SubmitForm({ session, mode, initial, login, returnTo, englishRequired = false }: { session: { name: string; csrf: string } | null; mode: SubmitMode; initial: Fields | null; login: LoginConfig; returnTo: string; englishRequired?: boolean }) {
+export function SubmitForm({ session, mode, initial, login, returnTo, englishRequired = false, githubStart = null }: { githubStart?: GithubStart | null; session: { name: string; csrf: string; github: boolean } | null; mode: SubmitMode; initial: Fields | null; login: LoginConfig; returnTo: string; englishRequired?: boolean }) {
   const t = useT();
   const locale = t("de", "en") as "de" | "en";
   const [pkg, setPkg] = useState<PendingPackage | null>(null);
@@ -143,7 +144,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
       }
     }
     // Back from signing in (or a reload): the package that was waiting.
-    if (params.get("handover") !== "1" || params.get("restore") === "1")
+    if ((params.get("handover") !== "1" || params.get("restore") === "1") && params.get("github") !== "1")
       void loadPending().then((saved) => {
         if (saved) void accept(saved, false);
       });
@@ -183,6 +184,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
       }),
     );
     if (pkg) body.set("package", new Blob([pkg.bytes], { type: "application/zip" }), pkg.name);
+    if (pkg?.source) body.set("source", pkg.source);
     const query = mode.type === "edit" ? `?edit=${mode.versionId}` : mode.type === "version" ? `?template=${mode.templateId}` : "";
     const r = await fetch(`/api/submissions${query}`, { method: "POST", body, headers: { "x-csrf-token": session.csrf } }).catch(() => null);
     const data = (await r?.json().catch(() => ({}))) as { error?: string; versionId?: string; findings?: Finding[]; fields?: string[] };
@@ -206,6 +208,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
     setStatus({ kind: "error", text, findings: data.findings, fields: data.fields });
   }
 
+  const source = pkg?.source ? readSource(pkg.source) : null;
   const invalid = (field: string) => status.kind === "error" && !!status.fields?.includes(field);
   const findings = inspection?.findings ?? [];
   const order = { error: 0, warning: 1, info: 2 };
@@ -245,6 +248,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           <div className="package-line">
             <strong>{pkg.name}</strong>
             <span className="muted">{formatBytes(pkg.bytes.byteLength)}</span>
+            {source && <span className="muted">· {t("aus", "from")} {source.repo} · {source.tag}</span>}
             {pkg.origin && <span className="muted">· {t("aus", "from")} {new URL(pkg.origin).host}</span>}
             {inspection?.manifest && (
               <span className="kind-badge">
@@ -264,11 +268,18 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           </span>
           <input type="file" accept=".flowplan-template,.zip,application/zip" onChange={pickFile} />
         </label>
+        {session?.github && <GithubPackage csrf={session.csrf} templateId={mode.type === "version" ? mode.templateId : null} start={githubStart} onPackage={accept} />}
         {!pkg && mode.type === "new" && (
           <p className="hint">
             {t(
               "Am einfachsten direkt aus Flowplan: im Vorlagen-, Workflow- oder Einstellungsmenü „Im Marketplace veröffentlichen…“.",
               'Easiest straight from Flowplan: "Publish in the marketplace…" in the template, workflow or settings menu.',
+            )}
+            {login.github && !session?.github && (
+              <>
+                {" "}
+                {t("Mit einem GitHub-Konto angemeldet, kannst du auch aus deinen Repositorys einreichen.", "Signed in with a GitHub account, you can also submit from your repositories.")}
+              </>
             )}
           </p>
         )}

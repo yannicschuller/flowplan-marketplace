@@ -3,13 +3,15 @@
 import { DRAWN_KINDS } from "./drawn-preview";
 import { versionDrawing } from "./drawn-viewer";
 import { config } from "./config";
+import { all } from "./db";
 import { CORS_HEADERS, HttpError, clientIp, cookie, json, readBody, readJson, requireSameOrigin, safeNext, setCookie } from "./http";
 import { createGrant, deleteGrant, requireGrant, revokeGrant, touchGrant } from "./grants";
 import { instanceOrigin } from "./connect";
-import { countDownload, downloadable, editSubmission, movedSlug, parseJsonColumn, publicTemplate, publicTemplates, submit, templateDetail, templateSummary, withdraw, type PreviewInfo } from "./store";
+import { countDownload, downloadable, editSubmission, movedSlug, requireOwnTemplate, parseJsonColumn, publicTemplate, publicTemplates, submit, templateDetail, templateSummary, withdraw, type PreviewInfo, type VersionRow } from "./store";
 import { readPackage, readPreview } from "./storage";
 import { IMAGE_MIME } from "./images";
 import { createReport } from "./reports";
+import { latestPackage, sourceOf, sourceToken } from "./github-source";
 import { hit, ipKey } from "./rate-limit";
 import { forSubmission, inspectPackage, LIMITS } from "./package";
 import { viewerFromEntries } from "./workflow-viewer";
@@ -222,9 +224,25 @@ export async function submitRoute(request: Request) {
   const { bytes, meta } = await submissionParts(form);
   const p = new URL(request.url).searchParams;
   const edit = p.get("edit");
-  if (edit) return json(await editSubmission(user, edit, bytes, meta));
+  if (edit) return json(await editSubmission(user, edit, bytes, meta, form.get("source")));
   if (!bytes) throw new HttpError(400, "package_missing", "Please add the package.");
-  return json(await submit(user, bytes, meta, { templateId: p.get("template") }), { status: 201 });
+  return json(await submit(user, bytes, meta, { templateId: p.get("template"), source: form.get("source") }), { status: 201 });
+}
+// The package of the newest release of the author's own repository: the bytes
+// with a signed note of their source, or the names to choose from.
+export async function githubPackageRoute(request: Request, fetcher: typeof fetch = fetch) {
+  const user = requireUser(request);
+  const body = await readJson(request, 4096);
+  hit(`github-package:${user.id}`, 30, 3600);
+  const found = await latestPackage(user, { repo: body.repo, asset: body.asset }, fetcher);
+  if ("choose" in found) return json(found);
+  if (typeof body.template === "string" && body.template) {
+    const known = all<VersionRow>("SELECT * FROM versions WHERE template_id=? AND source!=''", requireOwnTemplate(user, body.template).id);
+    if (known.some((v) => sourceOf(v)?.sha256 === found.source.sha256 && v.status !== "withdrawn" && v.status !== "rejected")) throw new HttpError(409, "no_update", "The newest release is already here.", { tag: found.source.tag });
+  }
+  return new Response(new Uint8Array(found.bytes), {
+    headers: { "Content-Type": "application/zip", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store", "X-Package-Source": sourceToken(user, found.source) },
+  });
 }
 export function withdrawRoute(request: Request, versionId: string) {
   const user = requireUser(request);
