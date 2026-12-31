@@ -9,7 +9,7 @@ import { sourceOf } from "@/lib/github-source";
 import { fieldLabels, type AdminEdit } from "@/lib/edit-labels";
 import { canTransition, statusLabel } from "@/lib/status";
 import { kindLabel } from "@/lib/catalog";
-import { formatDate } from "@/lib/i18n";
+import { counted, formatDate } from "@/lib/i18n";
 import { KindIcon } from "@/components/kind-icon";
 import { WithdrawButton } from "@/components/withdraw-button";
 import { ProfileForm } from "@/components/profile-form";
@@ -19,7 +19,10 @@ import { Trash } from "@phosphor-icons/react/dist/ssr/Trash";
 import type { VersionRow } from "@/lib/store";
 import type { T } from "@/lib/i18n";
 
-export const metadata: Metadata = { title: "Meine Einreichungen / My submissions", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await pageT();
+  return { title: t("Meine Einreichungen", "My submissions"), robots: { index: false } };
+}
 
 // What the review team's message on a version means, by its status.
 const messageLabel = (t: T, v: VersionRow) =>
@@ -64,8 +67,8 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
       {!session.user.email && (
         <p className="notice">
           {t(
-            "Dein Konto hat keine E-Mail-Adresse. Entscheidungen des Prüfteams – veröffentlicht, Änderungen nötig, abgelehnt oder aus dem Marketplace genommen – findest du deshalb nur hier, jeweils mit der Nachricht des Teams.",
-            "Your account has no e-mail address, so the review team's decisions – published, changes requested, rejected or taken down – are shown only here, each with the team's message.",
+            "Dein Konto hat keine E-Mail-Adresse. Entscheidungen des Prüfteams – veröffentlicht, Änderungen nötig, abgelehnt oder vom Team zurückgezogen – findest du deshalb nur hier, jeweils mit der Nachricht des Teams.",
+            "Your account has no e-mail address, so the review team's decisions – published, changes requested, rejected or taken down by the team – are shown only here, each with the team's message.",
           )}
         </p>
       )}
@@ -100,8 +103,8 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                     {kindLabel(t, template.kind)}
                   </span>
                   <h2>{listed ? <Link href={`/t/${template.slug}`}>{versions.find((v) => v.id === template.published_version_id)?.title ?? versions[0].title}</Link> : versions[0].title}</h2>
-                  {template.unpublished_at && <span className="status unpublished">{t("Vom Team zurückgezogen", "Taken down by the team")}</span>}
-                  {template.withdrawn_at && <span className="status withdrawn">{t("Zurückgezogen", "Withdrawn")}</span>}
+                  {template.unpublished_at && <span className="status unpublished">{statusLabel(t, "unpublished")}</span>}
+                  {template.withdrawn_at && <span className="status withdrawn">{statusLabel(t, "withdrawn")}</span>}
                   {listed && !pending && session.user.github_id && sourceOf(versions.find((v) => v.id === template.published_version_id)!) && (
                     <Link href={`/submit?template=${template.id}&github=1`} className="button small github-update">
                       {t("Aus GitHub aktualisieren", "Update from GitHub")}
@@ -116,7 +119,7 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
                 {template.unpublished_at && (
                   <p className="review-message decision rejected">
                     <strong>
-                      {t("Vom Prüfteam aus dem Marketplace genommen am", "Taken out of the marketplace by the review team on")} {formatDate(locale, template.unpublished_at)}. {t("Grund:", "Reason:")}
+                      {statusLabel(t, "unpublished")} {t("am", "on")} {formatDate(locale, template.unpublished_at)}. {t("Grund:", "Reason:")}
                     </strong>{" "}
                     {template.unpublish_reason || t("(kein Grund angegeben)", "(no reason given)")}
                   </p>
@@ -243,8 +246,8 @@ export default async function MePage({ searchParams }: { searchParams: Promise<{
               {sp.error === "confirm"
                 ? t("Das war nicht dein Handle. Nichts wurde gelöscht – gib ihn genau so ein, wie er unten steht.", "That wasn't your handle. Nothing was deleted – type it exactly as shown below.")
                 : t(
-                    `Das kann nicht rückgängig gemacht werden. Gelöscht werden ${items.length} Vorlage(n) mit ${versionCount} Version(en), davon ${listedCount} veröffentlicht.`,
-                    `This can't be undone. ${items.length} template(s) with ${versionCount} version(s) will be deleted, ${listedCount} of them published.`,
+                    `Das kann nicht rückgängig gemacht werden. Mit dem Konto löschst du ${counted(items.length, "Vorlage", "Vorlagen")} mit ${counted(versionCount, "Version", "Versionen")}, davon ${listedCount} veröffentlicht.`,
+                    `This can't be undone. With the account you delete ${counted(items.length, "template", "templates")} with ${counted(versionCount, "version", "versions")}, ${listedCount} of them published.`,
                   )}
             </p>
             <input type="hidden" name="csrf" value={session.csrf} />

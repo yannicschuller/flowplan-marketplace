@@ -5,7 +5,7 @@ import { pageT } from "@/lib/page";
 import { config } from "@/lib/config";
 import { movedSlug, parseJsonColumn, publicTemplate, publishedVersions } from "@/lib/store";
 import { LICENSE_URLS, categoryLabel, kindLabel, languageLabel, licenseLabel, type License } from "@/lib/catalog";
-import { formatBytes, formatDate, localTitle, localized } from "@/lib/i18n";
+import { counted, formatBytes, formatDate, localTitle, localized, textLang, titleLang } from "@/lib/i18n";
 import { sourceOf } from "@/lib/github-source";
 import type { Analysis } from "@/lib/package";
 import { templateShareMetadata } from "@/lib/marketplace-share-image";
@@ -53,9 +53,10 @@ export default async function TemplatePage({ params }: Props) {
   const tags = parseJsonColumn<string[]>(row.tags, []);
   const analysis = parseJsonColumn<Analysis>(row.analysis, {});
   const versions = publishedVersions(row.t_id);
-  const wanted = locale === "de" ? row.description_de : row.description_en;
-  const description = wanted || row.description_de || row.description_en;
-  const otherLanguage = !wanted && !!description;
+  const summary = { de: row.summary_de, en: row.summary_en };
+  const descriptions = { de: row.description_de, en: row.description_en };
+  const description = localized(locale, descriptions);
+  const otherLanguage = textLang(locale, descriptions);
   const wf = analysis.workflow;
   const source = sourceOf(row);
   const viewer = row.kind === "workflow" ? await versionViewer(row, locale) : null;
@@ -77,8 +78,10 @@ export default async function TemplatePage({ params }: Props) {
             </span>
             {!!row.official && <OfficialBadge t={t} />}
           </span>
-          <h1>{title}</h1>
-          <p className="lede">{localized(locale, { de: row.summary_de, en: row.summary_en })}</p>
+          <h1 lang={titleLang(locale, row)}>{title}</h1>
+          <p className="lede" lang={textLang(locale, summary)}>
+            {localized(locale, summary)}
+          </p>
           <p className="byline">
             {t("von", "by")} <Link href={`/u/${row.author_handle}`}>{row.author_name}</Link>
             <span aria-hidden="true"> · </span>
@@ -108,7 +111,7 @@ export default async function TemplatePage({ params }: Props) {
             <span className="muted">{formatBytes(row.size)}</span>
           </a>
           <p className="counts">
-            {t(`${number(row.t_downloads)} Downloads · ${number(row.opens)}× in Flowplan geöffnet`, `${number(row.t_downloads)} downloads · opened ${number(row.opens)}× in Flowplan`)}
+            {t(`${counted(row.t_downloads, "Download", "Downloads", number(row.t_downloads))} · ${number(row.opens)}× in Flowplan geöffnet`, `${counted(row.t_downloads, "download", "downloads", number(row.t_downloads))} · opened ${number(row.opens)}× in Flowplan`)}
           </p>
         </div>
       </header>
@@ -148,7 +151,7 @@ export default async function TemplatePage({ params }: Props) {
           {description ? (
             <>
               {otherLanguage && <p className="note">{t("Nur auf Englisch beschrieben.", "Only described in German.")}</p>}
-              <Markdown source={description} />
+              <Markdown source={description} lang={otherLanguage} />
             </>
           ) : (
             <p className="muted">{t("Keine ausführliche Beschreibung.", "No detailed description.")}</p>
@@ -161,7 +164,7 @@ export default async function TemplatePage({ params }: Props) {
               <ul className="facts">
                 {!viewer && (
                   <li className="plain">
-                    {t(`${wf.nodeCount} Schritte`, `${wf.nodeCount} steps`)}
+                    {t(counted(wf.nodeCount, "Schritt", "Schritte"), counted(wf.nodeCount, "step", "steps"))}
                     {wf.triggers.length ? ` · ${t("startet bei", "starts on")} ${wf.triggers.map((x) => x.replace(/^trigger\./, "")).join(", ")}` : ""}
                   </li>
                 )}
@@ -196,7 +199,13 @@ export default async function TemplatePage({ params }: Props) {
           {analysis.fields !== undefined && (
             <section className="box">
               <h2>{t("Inhalt", "Contents")}</h2>
-              <p>{t(`${analysis.fields} Eigenschaften, ${analysis.views} Ansichten, ${analysis.rows ?? 0} Beispieleinträge`, `${analysis.fields} properties, ${analysis.views} views, ${analysis.rows ?? 0} example rows`)}</p>
+              <p>
+                {[
+                  t(counted(analysis.fields, "Eigenschaft", "Eigenschaften"), counted(analysis.fields, "property", "properties")),
+                  t(counted(analysis.views ?? 0, "Ansicht", "Ansichten"), counted(analysis.views ?? 0, "view", "views")),
+                  t(counted(analysis.rows ?? 0, "Beispieleintrag", "Beispieleinträge"), counted(analysis.rows ?? 0, "example record", "example records")),
+                ].join(", ")}
+              </p>
             </section>
           )}
 
@@ -231,7 +240,7 @@ export default async function TemplatePage({ params }: Props) {
             <dd>{languageLabel(t, row.language)}</dd>
             <dt>{t("Benötigt", "Requires")}</dt>
             <dd>Flowplan {row.min_version}+</dd>
-            <dt>{t("Lizenz", "License")}</dt>
+            <dt>{t("Lizenz", "Licence")}</dt>
             <dd>
               <a href={LICENSE_URLS[row.license as License] ?? "#"} rel="noopener noreferrer license">
                 {licenseLabel(t, row.license)}

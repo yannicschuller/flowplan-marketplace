@@ -4,7 +4,10 @@ import { config } from "@/lib/config";
 import { mailConfigured } from "@/lib/mail";
 import { ConnectWindow } from "@/components/connect-window";
 
-export const metadata: Metadata = { title: "Verbinden / Connect", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await pageT();
+  return { title: t("Verbinden", "Connect"), robots: { index: false } };
+}
 
 // The small window a Flowplan opens to connect (README "Direct submission").
 export default async function ConnectPage() {

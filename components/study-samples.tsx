@@ -6,6 +6,7 @@
 // attributes (strict CSP); the picture comes from the marketplace's own
 // route (only PNG, JPEG or WebP attachments of the template).
 import { Fragment, type ReactNode } from "react";
+import { counted } from "@/lib/i18n";
 // Types only: lib/study-meta.ts reads ZIPs (server code), this also runs in the browser.
 import type { CardType, StudyMask, StudyMeta, StudyRun, StudySample } from "@/lib/study-meta";
 
@@ -88,7 +89,7 @@ function Picture({ sample, src, revealed, t }: { sample: StudySample; src: strin
       <figcaption className="muted">
         {revealed && asked.length
           ? t(`Antwort: ${asked.join(", ")}`, `Answer: ${asked.join(", ")}`)
-          : t(`${sample.masks.length} Bereiche verdeckt, einer ist gefragt`, `${sample.masks.length} areas covered, one is asked`)}
+          : t(`${counted(sample.masks.length, "Bereich", "Bereiche")} verdeckt, einer ist gefragt`, `${counted(sample.masks.length, "area", "areas")} covered, one is asked`)}
       </figcaption>
     </figure>
   );
@@ -130,7 +131,10 @@ export function StudySamples({ meta, imageSrc, t, number }: { meta: StudyMeta; i
   return (
     <div className="study-samples">
       <p className="study-counts">
-        {t(`${number(meta.cards)} Karten aus ${number(meta.records)} Einträgen`, `${number(meta.cards)} cards from ${number(meta.records)} records`)}
+        {t(
+          `${counted(meta.cards, "Karte", "Karten", number(meta.cards))} aus ${counted(meta.records, "Eintrag", "Einträgen", number(meta.records))}`,
+          `${counted(meta.cards, "card", "cards", number(meta.cards))} from ${counted(meta.records, "record", "records", number(meta.records))}`,
+        )}
         {meta.reverse ? t(" · auch umgekehrt", " · both ways") : ""}
       </p>
       {types.length > 0 && (

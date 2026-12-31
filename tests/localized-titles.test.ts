@@ -19,7 +19,7 @@ import { migrate, one, run, SCHEMA_VERSION } from "../lib/db";
 import { readPackage } from "../lib/storage";
 import { readZip } from "../lib/zip";
 import { inspectPackage } from "../lib/package";
-import { localTitle } from "../lib/i18n";
+import { localTitle, titleLang } from "../lib/i18n";
 import { publicTemplate, publicTemplates, templateDetail, type PublicRow } from "../lib/store";
 import { listTemplatesRoute, templateRoute } from "../lib/routes";
 import { buildSamplePackage, workflowPayload } from "../lib/sample-packages";
@@ -33,7 +33,8 @@ const admin = async (method: string, path: string, json?: unknown) => {
   const r = await handle(() => adminRoute(req(`/api/admin/${path}`, { method, json, headers: { authorization: `Bearer ${ADMIN_TOKEN}`, "x-admin-user": "Yannic" } }), path.split("?")[0].split("/")));
   return { status: r.status, data: (await r.json()) as any };
 };
-const card = (row: PublicRow, locale: "de" | "en") => renderToStaticMarkup(createElement(TemplateCard, { row, locale })).match(/<h3>(.*?)<\/h3>/)![1];
+const heading = (row: PublicRow, locale: "de" | "en") => renderToStaticMarkup(createElement(TemplateCard, { row, locale })).match(/<h3(?: lang="(\w+)")?>(.*?)<\/h3>/)!;
+const card = (row: PublicRow, locale: "de" | "en") => heading(row, locale)[2];
 const storedManifest = async (slug: string) => {
   const id = one<{ published_version_id: string }>("SELECT published_version_id FROM templates WHERE slug=?", slug)!.published_version_id;
   return JSON.parse((await readZip(readPackage(id))).get("template.json")!.toString());
@@ -61,6 +62,16 @@ test("localTitle: the visitor's language, then the other one, then the template'
   assert.equal(localTitle("de", { title: "Wochenbericht", title_de: "Wochenbericht", title_en: "Weekly report" }), "Wochenbericht");
   assert.equal(localTitle("de", { title: "Report", title_de: "", title_en: "Weekly report" }), "Weekly report");
   assert.equal(localTitle("en", { title: "Wochenbericht", title_de: "", title_en: "" }), "Wochenbericht");
+});
+
+test("titleLang: the language of the title that is shown, when it is not the page's", () => {
+  const both = { title: "Wochenbericht", title_de: "Wochenbericht", title_en: "Weekly report", language: "de" };
+  assert.equal(titleLang("en", both), undefined);
+  assert.equal(titleLang("en", { ...both, title_en: "" }), "de");
+  // One title from before there were two: in the template's own language.
+  assert.equal(titleLang("en", { title_de: "", title_en: "", language: "de" }), "de");
+  assert.equal(titleLang("de", { title_de: "", title_en: "", language: "de" }), undefined);
+  assert.equal(titleLang("en", { title_de: "", title_en: "", language: "multi" }), undefined);
 });
 
 test("official: card, page, API, search and sorting in the visitor's language", async () => {
@@ -120,6 +131,9 @@ test("admin edits: `titles` sets them, a new `title` alone replaces them, the se
   // It becomes the English title; German pages fall back to it.
   assert.deepEqual((await storedManifest("workflow-status-change-notify")).titles, { en: "Status melden" });
   assert.equal(card(row, "de"), "Status melden");
+  // Marked as English there, so that a screen reader reads it as such.
+  assert.equal(heading(row, "de")[1], "en");
+  assert.equal(heading(row, "en")[1], undefined);
   writeFileSync(join(seedDir, "workflow-status-change-notify.flowplan-template"), wf("Statuswechsel melden", { de: "Statuswechsel melden", en: "Notify on a status change" }));
   assert.deepEqual((await seedOfficial({ dir: seedDir, log: quiet })).map((o) => o.result).sort(), ["unchanged", "updated"]);
   row = publicTemplate("workflow-status-change-notify")!;

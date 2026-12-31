@@ -2,7 +2,10 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { pageSession, pageT } from "@/lib/page";
 
-export const metadata: Metadata = { title: "Angemeldet / Signed in", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await pageT();
+  return { title: t("Angemeldet", "Signed in"), robots: { index: false } };
+}
 
 // Where the sign-in link of the connect window ends: it opens in a tab of its
 // own, the window with the question notices the sign-in by itself.

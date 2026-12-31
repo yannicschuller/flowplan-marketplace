@@ -59,6 +59,6 @@ export const statusLabel = (t: T, status: string) =>
     changes_requested: t("Änderungen nötig", "Changes requested"),
     published: t("Veröffentlicht", "Published"),
     rejected: t("Abgelehnt", "Rejected"),
-    unpublished: t("Zurückgezogen (Admin)", "Unpublished (admin)"),
+    unpublished: t("Vom Team zurückgezogen", "Taken down by the team"),
     withdrawn: t("Von dir zurückgezogen", "Withdrawn by you"),
   })[status] ?? status;
