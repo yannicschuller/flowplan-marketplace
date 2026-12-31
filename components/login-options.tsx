@@ -1,8 +1,9 @@
 "use client";
 // Sign-in without passwords: GitHub, a one-time e-mail link, and in demo
 // mode a button that signs in as the demo author.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useT } from "./i18n";
+import { useFocusNext } from "./focus-next";
 import { GithubLogo } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { EnvelopeSimple } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 
@@ -12,6 +13,8 @@ export type LoginConfig = { github: boolean; email: boolean; demo: boolean };
 export function LoginOptions({ config, next, mailNext = next }: { config: LoginConfig; next: string; mailNext?: string }) {
   const t = useT();
   const [email, setEmail] = useState("");
+  const sent = useRef<HTMLDivElement>(null);
+  const focusNext = useFocusNext();
   const [state, setState] = useState<{ step: "idle" | "sending" | "sent" | "error" | "limited"; demoLink?: string }>({ step: "idle" });
 
   async function sendLink(e: React.FormEvent) {
@@ -19,8 +22,10 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
     setState({ step: "sending" });
     const r = await fetch("/api/auth/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, next: mailNext }) }).catch(() => null);
     const data = (await r?.json().catch(() => ({}))) as { demoLink?: string };
-    if (r?.ok) setState({ step: "sent", demoLink: data.demoLink });
-    else setState({ step: r?.status === 429 ? "limited" : "error" });
+    if (r?.ok) {
+      focusNext(() => sent.current);
+      setState({ step: "sent", demoLink: data.demoLink });
+    } else setState({ step: r?.status === 429 ? "limited" : "error" });
   }
 
   return (
@@ -33,7 +38,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
       )}
       {config.email &&
         (state.step === "sent" ? (
-          <div className="notice success" role="status">
+          <div className="notice success" ref={sent} tabIndex={-1}>
             <p>{t(`Wir haben dir einen Link an ${email} geschickt. Er gilt 15 Minuten.`, `We sent a link to ${email}. It is valid for 15 minutes.`)}</p>
             {state.demoLink && (
               <p>
@@ -51,8 +56,16 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
                 {t("Link senden", "Send link")}
               </button>
             </div>
-            {state.step === "limited" && <p className="field-error">{t("Zu viele Versuche – bitte warte etwas.", "Too many attempts – please wait a bit.")}</p>}
-            {state.step === "error" && <p className="field-error">{t("Das hat nicht geklappt. Stimmt die Adresse?", "That didn't work. Is the address right?")}</p>}
+            {state.step === "limited" && (
+              <p className="field-error" role="alert">
+                {t("Zu viele Versuche – bitte warte etwas.", "Too many attempts – please wait a bit.")}
+              </p>
+            )}
+            {state.step === "error" && (
+              <p className="field-error" role="alert">
+                {t("Das hat nicht geklappt. Stimmt die Adresse?", "That didn't work. Is the address right?")}
+              </p>
+            )}
           </form>
         ))}
       {config.demo && (

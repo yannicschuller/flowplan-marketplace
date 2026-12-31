@@ -47,6 +47,8 @@
   --hover: #ebe8e0;
   --border: #e9e7f1;
   --hairline-strong: #d6d3f5;
+  /* Around fields: at least 3:1 on every ground of the site. */
+  --field-border: #8a88a5;
   --text: #17172b;
   --muted: #5b5d7a;
   --secondary: #4b4d68;
@@ -97,6 +99,7 @@
     --hover: #26263a;
     --border: #2b2b42;
     --hairline-strong: #3a3a5c;
+    --field-border: #6b6b93;
     --text: #ececf6;
     --muted: #a2a4c0;
     --secondary: #b8b9d4;
@@ -165,6 +168,12 @@ a {
 a:hover {
   text-decoration: underline;
 }
+/* Links in running text: colour alone doesn't tell them from the words
+   around them. Navigation, chips, cards and buttons show what they are. */
+:is(.prose, .lede, .byline, .hint, .notice, .radio, .checkbox, .meta, .version-meta) a,
+.instance-notice .link {
+  text-decoration: underline;
+}
 :focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
@@ -222,7 +231,7 @@ select {
   width: 100%;
   min-height: 44px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   padding: 10px 14px;
   transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
@@ -234,7 +243,8 @@ input[type="radio"] {
 input:focus,
 textarea:focus,
 select:focus {
-  outline: none;
+  /* Not "none": forced colours (Windows high contrast) drop the ring and show this. */
+  outline: 2px solid transparent;
   border-color: var(--blue);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 16%, transparent);
 }
@@ -336,12 +346,6 @@ textarea {
   opacity: 0.6;
   cursor: progress;
 }
-@media (pointer: coarse) {
-  .button.small {
-    min-height: 44px;
-  }
-}
-
 /* The marketplace's own buttons on top of the website's pills. */
 .button:active {
   translate: 0 1px;
@@ -951,7 +955,7 @@ input[type="checkbox"] {
   align-items: center;
   gap: 8px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 999px;
   padding: 6px 6px 6px 20px;
   box-shadow: var(--shadow-lift);
@@ -961,7 +965,7 @@ input[type="checkbox"] {
     box-shadow 0.2s var(--ease-out);
 }
 .search:focus-within {
-  border-color: color-mix(in srgb, var(--blue) 55%, var(--border));
+  border-color: var(--blue);
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--blue) 14%, transparent),
     var(--shadow-lift);
@@ -983,14 +987,20 @@ input[type="checkbox"] {
   scroll-margin-top: var(--header-space);
   padding-top: 24px;
 }
-.chips {
+/* The kinds and "Official only" flow as one group; on phones the kinds
+   scroll sideways and "Official only" has a line of its own. */
+.filters {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin: 0 0 8px;
 }
+.chips {
+  display: contents;
+}
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1089,6 +1099,14 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 22px;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  margin-top: 32px;
 }
 /* A template card (components/template-card.tsx). */
 .card {
@@ -1243,6 +1261,7 @@ input[type="checkbox"] {
   gap: 12px;
 }
 .category {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2082,6 +2101,19 @@ dialog.sheet::backdrop {
 .step > p {
   margin: 0;
 }
+/* What happens to the package. Empty it stays in the page (a screen reader
+   only reads what appears in a status line it knows), but out of the gaps. */
+.step-status {
+  display: grid;
+  gap: 14px;
+}
+.step-status > * {
+  margin: 0;
+}
+.step-status:empty,
+.instance-form > [role="status"]:empty {
+  position: absolute;
+}
 .package-line {
   display: flex;
   gap: 10px;
@@ -2225,19 +2257,25 @@ dialog.sheet::backdrop {
 .field.wide {
   grid-column: 1 / -1;
 }
-.field > span {
+.field > span,
+.field > label {
   font-weight: 560;
   font-size: 14px;
 }
+.field-notes {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 .field small {
   color: var(--muted);
-  justify-self: end;
   font-size: 12px;
 }
-.field small.field-hint {
-  justify-self: start;
+.field-count {
+  margin-left: auto;
 }
-.field input[aria-invalid="true"] {
+:is(input, textarea, select, fieldset)[aria-invalid="true"],
+.upload:has([aria-invalid="true"]) {
   border-color: var(--err);
 }
 .license {
@@ -2541,13 +2579,18 @@ dialog.sheet::backdrop {
   .browse {
     padding-top: 16px;
   }
+  .filters {
+    display: block;
+  }
   .chips {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
+    display: flex;
+    gap: 8px;
     overflow-x: auto;
     margin: 0 -16px;
-    padding: 4px 16px 8px;
+    padding: 4px 40px 8px 16px;
     scrollbar-width: none;
+    /* It goes on to the right. */
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
   }
   .chip {
     flex: none;
@@ -3540,4 +3583,44 @@ body:has(.connect) main {
 }
 .me-card > .notice {
   margin: 0 0 14px;
+}
+
+/* ---------- Touch: everything one taps is at least 44 px ----------
+   At the end of the file, after the sizes for a mouse it takes the place of. */
+@media (pointer: coarse) {
+  .button.small,
+  .chip,
+  .submission-head .button,
+  .version-actions .button,
+  .site-footer a {
+    min-height: 44px;
+  }
+  .header-lang a,
+  .site-footer a {
+    min-width: 44px;
+  }
+  .icon-button,
+  .sheet-head .icon-button,
+  .wf-controls button,
+  .wf-panel-head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .brand,
+  .sort a,
+  .tags a,
+  .back,
+  .submission-head h2 a,
+  .section-head a,
+  .versions li > a,
+  .instance-line .link,
+  .instance-notice .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* Not a flex box: that would take its arrow away. */
+  .flowlet-files summary {
+    padding-block: 11px;
+  }
 }

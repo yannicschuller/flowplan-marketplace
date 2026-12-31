@@ -21,28 +21,34 @@ export function pickLocale(cookie: string | undefined | null, acceptLanguage: st
 }
 // The language switches (header and footer): /lang/<locale> remembers the
 // choice in the language cookie and goes back to `back` (path and query of
-// the page the visitor is on, from the proxy's x-url header or the referer).
-export function backPath(url: string | null | undefined) {
-  try {
-    const u = new URL(url || "/", "http://x");
-    return u.pathname + u.search;
-  } catch {
-    return "/";
-  }
-}
+// the page the visitor is on).
 export const switchLanguageHref = (locale: Locale, back: string) => `/lang/${locale}?next=${encodeURIComponent(back)}`;
 
 export type T = (de: string, en: string) => string;
 export const translate = (locale: Locale): T => (de, en) => (locale === "de" ? de : en);
 
+// "1 Vorlage", "3 Vorlagen": a number with the word that fits it. `shown`:
+// the number as text, where it is written with separators.
+export const counted = (n: number, one: string, many: string, shown: string | number = n) => `${shown} ${n === 1 ? one : many}`;
+
 // A text in the visitor's language, else the other one.
 export const localized = (locale: Locale, value: { de?: string; en?: string }) =>
   (locale === "de" ? value.de || value.en : value.en || value.de) || "";
+// The language of what localized() shows, for the `lang` attribute, so that a
+// screen reader speaks it right; undefined when it is the page's own.
+export function textLang(locale: Locale, value: { de?: string; en?: string }): Locale | undefined {
+  const other = locale === "de" ? "en" : "de";
+  return !value[locale] && value[other] ? other : undefined;
+}
 
 // A template's title in the visitor's language: the per-language title
 // (template.json `titles`, official templates), else its own title.
 export const localTitle = (locale: Locale, row: { title: string; title_de?: string | null; title_en?: string | null }) =>
   localized(locale, { de: row.title_de ?? "", en: row.title_en ?? "" }) || row.title;
+// Its language, like textLang(); a title from before there were two is in the
+// template's own language.
+export const titleLang = (locale: Locale, row: { title_de?: string | null; title_en?: string | null; language: string }) =>
+  row.title_de || row.title_en ? textLang(locale, { de: row.title_de ?? "", en: row.title_en ?? "" }) : row.language === "multi" || row.language === locale ? undefined : row.language;
 
 export function formatDate(locale: Locale, at: number) {
   return new Intl.DateTimeFormat(locale === "de" ? "de-DE" : "en-GB", { day: "numeric", month: "short", year: "numeric" }).format(at);

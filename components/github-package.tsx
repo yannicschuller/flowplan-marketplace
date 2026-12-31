@@ -3,6 +3,7 @@
 // author's own public repository (lib/github-source.ts).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "./i18n";
+import { useRouter } from "next/navigation";
 import type { PendingPackage } from "./pending-package";
 
 export type GithubStart = { repo: string; asset?: string; auto: boolean };
@@ -17,8 +18,9 @@ export function readSource(token: string): { repo: string; tag: string; asset: s
   }
 }
 
-export function GithubPackage({ csrf, templateId, start, onPackage }: { csrf: string; templateId: string | null; start: GithubStart | null; onPackage: (pkg: PendingPackage) => Promise<void> }) {
+export function GithubPackage({ csrf, templateId, start, onPackage, onSignedOut }: { csrf: string; templateId: string | null; start: GithubStart | null; onPackage: (pkg: PendingPackage) => Promise<void>; onSignedOut: () => void }) {
   const t = useT();
+  const router = useRouter();
   const [repo, setRepo] = useState(start?.repo ?? "");
   const [choices, setChoices] = useState<string[]>([]);
   const [state, setState] = useState<{ kind: "idle" | "loading" } | { kind: "error" | "info"; text: string }>({ kind: "idle" });
@@ -50,6 +52,14 @@ export function GithubPackage({ csrf, templateId, start, onPackage }: { csrf: st
           setState({ kind: "info", text: t(`Schon aktuell: Das neueste Release (${data.tag}) hast du bereits eingereicht.`, `Already up to date: you have submitted the newest release (${data.tag}).`) });
           return;
         }
+        if (data?.error === "signed_out") {
+          // The page says so itself and offers the sign-in.
+          setState({ kind: "idle" });
+          onSignedOut();
+          return;
+        }
+        // Signed in again meanwhile, in another tab: the page takes over that session.
+        if (data?.error === "csrf") router.refresh();
         const text = {
           invalid_repo: t("Bitte gib das Repository als name/repository an.", "Please enter the repository as name/repository."),
           repo_missing: t("Dieses öffentliche Repository gibt es nicht.", "There is no such public repository."),
@@ -58,7 +68,7 @@ export function GithubPackage({ csrf, templateId, start, onPackage }: { csrf: st
           no_package: t("Im neuesten Release ist keine .flowplan-template-Datei.", "The newest release has no .flowplan-template file."),
           too_large: t("Das Paket ist größer als 25 MB.", "The package is larger than 25 MB."),
           rate_limited: t("Zu viele Abrufe. Bitte versuch es in einer Stunde noch einmal.", "Too many requests. Please try again in an hour."),
-          signed_out: t("Du bist nicht mehr angemeldet.", "You are no longer signed in."),
+          csrf: t("Deine Anmeldung hat sich geändert. Versuch es noch einmal.", "Your sign-in has changed. Please try again."),
           github_unreachable: t("GitHub antwortet gerade nicht. Bitte versuch es später noch einmal.", "GitHub isn't answering right now. Please try again later."),
         }[data?.error ?? ""];
         setState({ kind: "error", text: text ?? t("Das hat nicht geklappt. Versuch es noch einmal.", "That didn't work. Please try again.") });
@@ -66,7 +76,7 @@ export function GithubPackage({ csrf, templateId, start, onPackage }: { csrf: st
         setState({ kind: "error", text: t("Das hat nicht geklappt. Versuch es noch einmal.", "That didn't work. Please try again.") });
       }
     },
-    [csrf, onPackage, t, templateId],
+    [csrf, onPackage, onSignedOut, router, t, templateId],
   );
 
   // "Aus GitHub aktualisieren" on /me: fetched at once.

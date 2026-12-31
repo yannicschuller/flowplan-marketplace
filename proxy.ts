@@ -31,8 +31,6 @@ export function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy(nonce, dev, https);
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
-  // The address of the page, for the language switch in the footer.
-  headers.set("x-url", request.nextUrl.pathname + request.nextUrl.search);
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", policy);

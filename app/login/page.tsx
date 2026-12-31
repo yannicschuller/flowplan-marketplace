@@ -7,7 +7,10 @@ import { safeNext } from "@/lib/http";
 import { LoginOptions } from "@/components/login-options";
 import { Symbol3D } from "@/components/symbol";
 
-export const metadata: Metadata = { title: "Anmelden / Sign in", robots: { index: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await pageT();
+  return { title: t("Anmelden", "Sign in"), robots: { index: false } };
+}
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { t } = await pageT();

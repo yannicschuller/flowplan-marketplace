@@ -6,8 +6,9 @@
 // switch in the header.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { PathnameContext, SearchParamsContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { ADMIN_TOKEN, BASE, req, useTempData } from "./helpers";
 useTempData();
 // The rule is on in these tests (MARKETPLACE_REQUIRE_ENGLISH_TITLE); the
@@ -20,9 +21,11 @@ import { inspectRoute } from "../lib/routes";
 import { readPackage } from "../lib/storage";
 import { readZip } from "../lib/zip";
 import { inspectPackage } from "../lib/package";
-import { localTitle, translate } from "../lib/i18n";
+import { localTitle } from "../lib/i18n";
 import { publicTemplate } from "../lib/store";
-import { LanguageSwitch } from "../components/language-switch";
+import { LocaleProvider } from "../components/i18n";
+import { FooterLanguages, LanguageSwitch } from "../components/language-switch";
+import { NavLink } from "../components/nav-link";
 import { docPackage } from "./fixtures";
 import { author, submitVia } from "./flow";
 
@@ -145,8 +148,17 @@ test("admin edits: both titles can be set, the English one can't be removed", as
   assert.equal(localTitle("de", row), "Weekly planner");
 });
 
+// The header and footer as the visitor has them on a page: the address comes
+// from the router (the layout is not rendered again when a link changes it).
+const on = (address: string, locale: "de" | "en", element: ReactElement) => {
+  const url = new URL(address, "http://x");
+  return renderToStaticMarkup(
+    createElement(PathnameContext.Provider, { value: url.pathname }, createElement(SearchParamsContext.Provider, { value: url.searchParams }, createElement(LocaleProvider, { locale, children: element }))),
+  );
+};
+
 test("header language switch: DE / EN links to /lang, the current one marked, back to the same page", () => {
-  const html = (locale: "de" | "en") => renderToStaticMarkup(createElement(LanguageSwitch, { locale, back: "/t/wochenplan?x=1", t: translate(locale) }));
+  const html = (locale: "de" | "en") => on("/t/wochenplan?x=1", locale, createElement(LanguageSwitch));
   const de = html("de");
   assert.match(de, /^<nav class="header-lang" aria-label="Sprache">/);
   assert.match(de, /<a href="\/lang\/de\?next=%2Ft%2Fwochenplan%3Fx%3D1" hrefLang="de" lang="de" aria-label="Deutsch" title="Deutsch" aria-current="true">DE<\/a>/);
@@ -160,6 +172,18 @@ test("header language switch: DE / EN links to /lang, the current one marked, ba
     assert.doesNotMatch(out, /style=|<script|onclick|<button/i);
     assert.equal(out.match(/<a /g)!.length, 2);
   }
+});
+
+test("footer languages and the header's links follow the page the visitor is on", () => {
+  const footer = on("/?kind=theme&page=2", "de", createElement(FooterLanguages));
+  assert.match(footer, /<strong>Deutsch<\/strong>/);
+  assert.match(footer, /<a href="\/lang\/en\?next=%2F%3Fkind%3Dtheme%26page%3D2" hrefLang="en">English<\/a>/);
+  const marked = (address: string, at: string) => /aria-current="page"/.test(on(address, "en", createElement(NavLink, { href: at, at }, "x")));
+  assert.equal(marked("/submit?edit=1", "/submit"), true);
+  assert.equal(marked("/login/confirm", "/login"), true);
+  assert.equal(marked("/submitted", "/submit"), false);
+  assert.equal(marked("/", "/"), true);
+  assert.equal(marked("/me", "/"), false);
 });
 
 test("until MARKETPLACE_REQUIRE_ENGLISH_TITLE is on, a missing English title is only a warning and the German title stands in", async () => {

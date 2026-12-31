@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { userByHandle, type User } from "./auth";
 import { kindLabel } from "./catalog";
 import { HttpError, clientIp } from "./http";
-import { isLocale, localTitle, localized, translate, type Locale } from "./i18n";
+import { counted, isLocale, localTitle, localized, translate, type Locale } from "./i18n";
 import { hit, ipKey } from "./rate-limit";
 import { SHARE_IMAGE_SIZE, drawable, keptShareImage, shareImageResponse, type ShareImage } from "./share-image";
 import { readPreview } from "./storage";
@@ -50,7 +50,7 @@ function authorCard(locale: Locale, user: User): Card {
     input: {
       site: SITE,
       title: drawable(user.name) ?? t("Autor:in", "Author"),
-      text: total === 1 ? t("1 Vorlage", "1 template") : t(`${total} Vorlagen`, `${total} templates`),
+      text: t(counted(total, "Vorlage", "Vorlagen"), counted(total, "template", "templates")),
       meta: HOST,
     },
   };

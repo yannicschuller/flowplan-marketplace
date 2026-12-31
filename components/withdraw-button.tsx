@@ -18,6 +18,7 @@ export function WithdrawButton({ versionId, csrf, published, title }: { versionI
     else {
       setBusy(false);
       setFailed(true);
+      setOpen(true);
     }
   }
   return (
@@ -28,9 +29,8 @@ export function WithdrawButton({ versionId, csrf, published, title }: { versionI
       <Sheet
         open={open}
         alert
-        onClose={() => {
-          if (!busy) setOpen(false);
-        }}
+        busy={busy}
+        onClose={() => setOpen(false)}
         title={published ? t("Aus dem Marketplace nehmen?", "Take it out of the marketplace?") : t("Einreichung zurückziehen?", "Withdraw this submission?")}
       >
         <div className="sheet-body">

@@ -1,14 +1,16 @@
 import Link from "next/link";
 import { pageT } from "@/lib/page";
-import { categoryCounts, kindCounts, publicTemplates } from "@/lib/store";
+import { counted, type T } from "@/lib/i18n";
+import { categoryCounts, kindCounts, publicTemplates, templatesPage } from "@/lib/store";
 import { CATEGORIES, KINDS, categoryLabel, kindLabel } from "@/lib/catalog";
+import { Pager, pageLabel } from "@/components/pager";
 import { TemplateCard } from "@/components/template-card";
 import { Symbol3D } from "@/components/symbol";
 import { KindIcon } from "@/components/kind-icon";
 import { MagnifyingGlass } from "@phosphor-icons/react/dist/ssr/MagnifyingGlass";
 import { SealCheck } from "@phosphor-icons/react/dist/ssr/SealCheck";
 
-type Search = { q?: string; kind?: string; category?: string; sort?: string; lang?: string; official?: string; account?: string };
+type Search = { q?: string; kind?: string; category?: string; sort?: string; lang?: string; official?: string; page?: string; account?: string };
 
 export default async function Home({ searchParams }: { searchParams: Promise<Search> }) {
   const { t, locale } = await pageT();
@@ -31,7 +33,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     return s ? `/?${s}#browse` : "/#browse";
   };
 
-  const results = filtering ? publicTemplates({ q, kind, category, sort, official: !!official, limit: 60, locale }) : null;
+  const results = filtering ? templatesPage({ q, kind, category, sort, official: !!official, locale }, sp.page) : null;
   const featured = filtering ? null : publicTemplates({ featured: true, limit: 6 }).rows;
   const newest = filtering ? null : publicTemplates({ sort: "newest", limit: 6 }).rows;
   const popular = filtering ? null : publicTemplates({ sort: "popular", limit: 6 }).rows;
@@ -59,11 +61,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
             "Documents, databases, workflows, whiteboards and looks for Flowplan – shared by the community, reviewed before they go live. One click and they're in your own instance.",
           )}
         </p>
-        <form className="search" action="/" method="get" role="search">
+        <form className="search" action="/#browse" method="get" role="search">
           <MagnifyingGlass size={18} aria-hidden="true" />
           <input type="search" name="q" defaultValue={q} placeholder={t("Vorlagen suchen …", "Search templates …")} aria-label={t("Vorlagen suchen", "Search templates")} maxLength={100} />
           {kind && <input type="hidden" name="kind" value={kind} />}
           {category && <input type="hidden" name="category" value={category} />}
+          {sp.sort && <input type="hidden" name="sort" value={sort} />}
           {official && <input type="hidden" name="official" value={official} />}
           <button type="submit" className="button primary">
             {t("Suchen", "Search")}
@@ -72,22 +75,24 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
       </section>
 
       <section id="browse" className="browse">
-        <div className="chips" aria-label={t("Art", "Kind")}>
-          <Link href={link({ kind: undefined })} className={`chip${!kind ? " active" : ""}`}>
-            {t("Alle", "All")}
-          </Link>
-          {KINDS.map((k) => (
-            <Link key={k} href={link({ kind: kind === k ? undefined : k })} className={`chip${kind === k ? " active" : ""}`}>
-              <KindIcon kind={k} size={15} />
-              {kindLabel(t, k)}
-              <span className="chip-count">{kinds.get(k) ?? 0}</span>
+        <div className="filters">
+          <nav className="chips" aria-label={t("Art", "Kind")}>
+            <Link href={link({ kind: undefined })} className={`chip${!kind ? " active" : ""}`} aria-current={!kind || undefined}>
+              {t("Alle", "All")}
             </Link>
-          ))}
+            {KINDS.map((k) => (
+              <Link key={k} href={link({ kind: kind === k ? undefined : k })} className={`chip${kind === k ? " active" : ""}`} aria-current={kind === k || undefined}>
+                <KindIcon kind={k} size={15} />
+                {kindLabel(t, k)}
+                <Count n={kinds.get(k) ?? 0} className="chip-count" t={t} />
+              </Link>
+            ))}
+          </nav>
           {officialCount > 0 && (
-            <Link href={link({ official: official ? undefined : "1" })} className={`chip chip-official${official ? " active" : ""}`}>
+            <Link href={link({ official: official ? undefined : "1" })} className={`chip chip-official${official ? " active" : ""}`} aria-current={!!official || undefined}>
               <SealCheck size={15} weight="fill" aria-hidden="true" />
               {t("Nur offizielle", "Official only")}
-              <span className="chip-count">{officialCount}</span>
+              <Count n={officialCount} className="chip-count" t={t} />
             </Link>
           )}
         </div>
@@ -96,12 +101,13 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
           <>
             <div className="results-head">
               <h2>
-                {results.total === 1 ? t("1 Vorlage", "1 template") : t(`${results.total} Vorlagen`, `${results.total} templates`)}
+                {t(counted(results.total, "Vorlage", "Vorlagen"), counted(results.total, "template", "templates"))}
                 {category && <span className="muted"> · {categoryLabel(t, category)}</span>}
+                {results.pages > 1 && <span className="muted"> · {pageLabel(t, results.page, results.pages)}</span>}
               </h2>
-              <div className="sort">
+              <div className="sort" role="group" aria-label={t("Reihenfolge", "Order")}>
                 {(["newest", "popular", "title"] as const).map((s) => (
-                  <Link key={s} href={link({ sort: s })} className={sort === s ? "active" : ""}>
+                  <Link key={s} href={link({ sort: s })} className={sort === s ? "active" : ""} aria-current={sort === s || undefined}>
                     {{ newest: t("Neueste", "Newest"), popular: t("Beliebt", "Popular"), title: t("A–Z", "A–Z") }[s]}
                   </Link>
                 ))}
@@ -117,8 +123,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
                 ))}
               </div>
             ) : (
-              <p className="empty">{t("Nichts gefunden. Versuch es mit einem anderen Wort.", "Nothing found. Try another word.")}</p>
+              <p className="empty">{q ? t("Nichts gefunden. Versuch es mit einem anderen Wort.", "Nothing found. Try another word.") : t("Keine Vorlagen mit diesen Filtern.", "No templates with these filters.")}</p>
             )}
+            <Pager page={results.page} pages={results.pages} href={(n) => link({ page: n > 1 ? String(n) : undefined })} t={t} />
           </>
         ) : (
           <>
@@ -142,7 +149,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
                 {CATEGORIES.map((c) => (
                   <Link key={c} href={link({ category: c })} className="category">
                     <span>{categoryLabel(t, c)}</span>
-                    <span className="muted">{categories.get(c) ?? 0}</span>
+                    <Count n={categories.get(c) ?? 0} className="muted" t={t} />
                   </Link>
                 ))}
               </div>
@@ -213,6 +220,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
         )}
       </section>
     </>
+  );
+}
+
+// The number behind a filter; screen readers hear what it counts.
+function Count({ n, className, t }: { n: number; className: string; t: T }) {
+  return (
+    <span className={className}>
+      {n}
+      <span className="visually-hidden"> {n === 1 ? t("Vorlage", "template") : t("Vorlagen", "templates")}</span>
+    </span>
   );
 }
 

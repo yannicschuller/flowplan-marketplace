@@ -6,6 +6,7 @@ import { Database } from "@phosphor-icons/react/dist/ssr/Database";
 import { Globe } from "@phosphor-icons/react/dist/ssr/Globe";
 import { Lock } from "@phosphor-icons/react/dist/ssr/Lock";
 import { grantLabel } from "@/lib/flowlet-labels";
+import { counted } from "@/lib/i18n";
 // Types only: lib/flowlet-bundle.ts reads ZIPs (server code), this also runs in the browser.
 import type { FlowletAnalysis } from "@/lib/flowlet-bundle";
 
@@ -68,7 +69,7 @@ export function FlowletFacts({ flowlet, t, bytes, Heading = "h2" }: { flowlet: F
           )}
         </ul>
         <details className="flowlet-files">
-          <summary>{t(`${flowlet.files.length} Dateien, ${bytes(flowlet.size)}`, `${flowlet.files.length} files, ${bytes(flowlet.size)}`)}</summary>
+          <summary>{t(counted(flowlet.files.length, "Datei", "Dateien"), counted(flowlet.files.length, "file", "files"))}, {bytes(flowlet.size)}</summary>
           <ul>
             {flowlet.files.map((f) => (
               <li key={f.path}>

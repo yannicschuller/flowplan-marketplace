@@ -11,6 +11,7 @@ import { CATEGORIES, KINDS, LANGUAGES, type Kind } from "./catalog";
 import { DEFAULT_ZIP_LIMITS, ZipError, readZip, writeZip } from "./zip";
 import { IMAGE_MIME, claimedImageType, sniffFont, sniffImage, type ImageType } from "./images";
 import { containsHtml } from "./markdown";
+import { counted } from "./i18n";
 import { LIMITS } from "./limits";
 import { readWorkflowMeta, WORKFLOW_META_PATH } from "./workflow-meta";
 import { checkFlowlet, type FlowletAnalysis } from "./flowlet-bundle";
@@ -346,7 +347,7 @@ async function checkPayload(manifest: Manifest, payload: Buffer, entries: Map<st
       } else workflow.meta = false;
       if (!workflow.nodeCount) bad("payload-graph", "Workflow ist leer.", "Workflow is empty.");
       if (workflow.secretWarnings)
-        findings.push(finding("warning", "secret-like", `${workflow.secretWarnings} Wert(e) sehen aus wie Zugangsdaten – bitte entfernen.`, `${workflow.secretWarnings} value(s) look like credentials – please remove them.`, at));
+        findings.push(finding("warning", "secret-like", `${counted(workflow.secretWarnings, "Wert sieht", "Werte sehen")} aus wie Zugangsdaten – bitte entfernen.`, `${counted(workflow.secretWarnings, "value looks", "values look")} like credentials – please remove.`, at));
       if (workflow.hosts.length)
         findings.push(finding("info", "external-hosts", `Spricht externe Dienste an: ${workflow.hosts.join(", ")}`, `Talks to external services: ${workflow.hosts.join(", ")}`, at));
       if (workflow.ai) findings.push(finding("info", "uses-ai", "Nutzt KI-Schritte.", "Uses AI steps.", at));

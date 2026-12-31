@@ -1,27 +1,26 @@
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
-import { pageBack, pageSession, pageT } from "@/lib/page";
+import { pageSession, pageT } from "@/lib/page";
 import { websiteLinks } from "@/lib/site-links";
+import { HeaderMenu } from "./header-menu";
 import { LanguageSwitch } from "./language-switch";
+import { NavLink } from "./nav-link";
 import { Plus } from "@phosphor-icons/react/dist/ssr/Plus";
 
 // The floating glass bar of flowplan.org (as on the plans site): always
 // visible, clear over the top of the page and frosted once it scrolls (CSS
 // only, a scroll-driven animation – no script). Browse, submit and the docs
 // in the middle, the account as the pill on the right. On phones the links
-// fold into a menu that opens without JavaScript (<details>).
+// fold into a menu that opens without JavaScript (header-menu.tsx).
 export async function SiteHeader() {
-  const [{ t, locale }, session, back] = await Promise.all([pageT(), pageSession(), pageBack()]);
-  // The page the visitor is on, for aria-current.
-  const path = back.split("?")[0];
-  const current = (match: boolean) => (match ? ("page" as const) : undefined);
+  const [{ t, locale }, session] = await Promise.all([pageT(), pageSession()]);
   const site = websiteLinks(locale);
   const account = session
-    ? { href: "/me", label: t("Meine Einreichungen", "My submissions"), short: t("Konto", "Account"), current: current(path === "/me") }
-    : { href: "/login", label: t("Anmelden", "Sign in"), short: null, current: current(path.startsWith("/login")) };
+    ? { href: "/me", label: t("Meine Einreichungen", "My submissions"), short: t("Konto", "Account") }
+    : { href: "/login", label: t("Anmelden", "Sign in"), short: null };
   const links = [
-    { href: "/#browse", label: t("Entdecken", "Browse"), current: current(path === "/") },
-    { href: "/submit", label: t("Einreichen", "Submit"), current: current(path === "/submit") },
+    { href: "/#browse", at: "/", label: t("Entdecken", "Browse") },
+    { href: "/submit", at: "/submit", label: t("Einreichen", "Submit") },
   ];
   return (
     <header className="site-header">
@@ -33,45 +32,35 @@ export async function SiteHeader() {
         </Link>
         <nav className="nav" aria-label={t("Hauptnavigation", "Main navigation")}>
           {links.map((l) => (
-            <Link key={l.href} href={l.href} aria-current={l.current}>
+            <NavLink key={l.href} href={l.href} at={l.at}>
               {l.href === "/submit" && <Plus size={14} weight="bold" aria-hidden="true" />}
               {l.label}
-            </Link>
+            </NavLink>
           ))}
           <a href={site.docs}>{t("Doku", "Docs")}</a>
           <a href={site.home}>flowplan.org</a>
         </nav>
         <div className="header-actions">
-          <LanguageSwitch locale={locale} back={back} t={t} />
-          <Link href={account.href} className="button primary small header-account" aria-current={account.current} title={session ? session.user.name : undefined}>
+          <LanguageSwitch />
+          <NavLink href={account.href} at={account.href} className="button primary small header-account" title={session ? session.user.name : undefined}>
             {account.short ? (
               <>
-                <span className="long">{account.label}</span>
-                {/* Phones: the short word; the full one stays for screen readers. */}
-                <span className="short" aria-hidden="true">
-                  {account.short}
-                </span>
+                {/* Phones show the short word; screen readers hear the full one after it. */}
+                <span className="short">{account.short}</span> <span className="long">{account.label}</span>
               </>
             ) : (
               account.label
             )}
-          </Link>
-          <details className="menu">
-            <summary aria-label={t("Menü", "Menu")}>
-              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
-              </svg>
-            </summary>
-            <div className="menu-panel" role="group" aria-label={t("Menü", "Menu")}>
-              {links.map((l) => (
-                <Link key={l.href} href={l.href} aria-current={l.current}>
-                  {l.label}
-                </Link>
-              ))}
-              <a href={site.docs}>{t("Doku", "Docs")}</a>
-              <a href={site.home}>flowplan.org</a>
-            </div>
-          </details>
+          </NavLink>
+          <HeaderMenu label={t("Menü", "Menu")}>
+            {links.map((l) => (
+              <NavLink key={l.href} href={l.href} at={l.at}>
+                {l.label}
+              </NavLink>
+            ))}
+            <a href={site.docs}>{t("Doku", "Docs")}</a>
+            <a href={site.home}>flowplan.org</a>
+          </HeaderMenu>
         </div>
       </div>
     </header>

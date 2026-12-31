@@ -30,6 +30,7 @@ export function InstanceForm({
   const [draft, setDraft] = useState(initial);
   const input = useRef<HTMLInputElement>(null);
   const check = draft ? checkInstanceUrl(draft) : null;
+  const wrong = !!check && !check.ok && draft.length > 3;
 
   useEffect(() => {
     if (focus) input.current?.focus();
@@ -48,23 +49,25 @@ export function InstanceForm({
       {title && <label htmlFor={id}>{title}</label>}
       <p className="hint">{hint}</p>
       <div className={wide ? "instance-fields wide" : "row"}>
-        <input ref={input} id={id} type="url" inputMode="url" placeholder="https://flowplan.example.org" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="url" required aria-label={title ? undefined : t("Adresse deiner Flowplan-Instanz", "Address of your Flowplan instance")} />
+        <input ref={input} id={id} type="url" inputMode="url" placeholder="https://flowplan.example.org" value={draft} onChange={(e) => setDraft(e.target.value)} autoComplete="url" required aria-invalid={wrong || undefined} aria-describedby={`${id}-check`} aria-label={title ? undefined : t("Adresse deiner Flowplan-Instanz", "Address of your Flowplan instance")} />
         <button type="submit" className={wide ? "button primary big" : "button primary"} disabled={!check?.ok}>
           {t("Speichern", "Save")}
         </button>
       </div>
-      {check && !check.ok && draft.length > 3 && (
-        <p className="field-error">
-          {check.error === "http-public"
-            ? t("Bitte eine https-Adresse – http nur für localhost und private Netze.", "Please use an https address – http only for localhost and private networks.")
-            : t("Das ist keine gültige Adresse.", "That's not a valid address.")}
-        </p>
-      )}
-      {check?.ok && check.warning && (
-        <p className="field-warning">
-          <Warning size={14} aria-hidden="true" /> {t("Unverschlüsselte Verbindung (http) – nur im eigenen Netz verwenden.", "Unencrypted connection (http) – only use this on your own network.")}
-        </p>
-      )}
+      <div id={`${id}-check`} role="status">
+        {wrong && (
+          <p className="field-error">
+            {check.error === "http-public"
+              ? t("Bitte eine https-Adresse – http nur für localhost und private Netze.", "Please use an https address – http only for localhost and private networks.")
+              : t("Das ist keine gültige Adresse.", "That's not a valid address.")}
+          </p>
+        )}
+        {check?.ok && check.warning && (
+          <p className="field-warning">
+            <Warning size={14} aria-hidden="true" /> {t("Unverschlüsselte Verbindung (http) – nur im eigenen Netz verwenden.", "Unencrypted connection (http) – only use this on your own network.")}
+          </p>
+        )}
+      </div>
       <p className="hint">{t("Bleibt nur in diesem Browser gespeichert – der Marketplace erfährt sie nie.", "Only stored in this browser – the marketplace never learns it.")}</p>
       {children}
     </form>

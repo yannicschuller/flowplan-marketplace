@@ -31,10 +31,11 @@ function Inlines({ nodes }: { nodes: Inline[] }) {
   );
 }
 
-export function Markdown({ source, headingOffset = 1 }: { source: string; headingOffset?: number }) {
+// `lang`: the language of the text when it is not the page's.
+export function Markdown({ source, headingOffset = 1, lang }: { source: string; headingOffset?: number; lang?: string }) {
   const blocks = parseMarkdown(source);
   return (
-    <div className="prose">
+    <div className="prose" lang={lang}>
       {blocks.map((block, i) => {
         switch (block.type) {
           case "heading": {
