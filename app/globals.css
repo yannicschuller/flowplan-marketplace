@@ -2312,6 +2312,24 @@ dialog.sheet::backdrop {
   font-weight: 560;
   font-size: 14px;
 }
+.email-sent {
+  display: grid;
+  gap: 12px;
+}
+.email-sent .notice {
+  overflow-wrap: anywhere;
+}
+.email-sent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+/* It says how long the pause is: not faded, that would be hard to read. */
+.email-sent-actions .button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
 .demo-login .button {
   width: 100%;
 }

@@ -1,9 +1,10 @@
 "use client";
 // Sign-in without passwords: GitHub, a one-time e-mail link, and in demo
 // mode a button that signs in as the demo author.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type Ref } from "react";
 import { useT } from "./i18n";
 import { useFocusNext } from "./focus-next";
+import { RESEND_SECONDS, linkAnswer, problemText, waitText } from "@/lib/login-link";
 import { GithubLogo } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { EnvelopeSimple } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 
@@ -13,19 +14,45 @@ export type LoginConfig = { github: boolean; email: boolean; demo: boolean };
 export function LoginOptions({ config, next, mailNext = next }: { config: LoginConfig; next: string; mailNext?: string }) {
   const t = useT();
   const [email, setEmail] = useState("");
-  const sent = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const message = useRef<HTMLDivElement>(null);
   const focusNext = useFocusNext();
-  const [state, setState] = useState<{ step: "idle" | "sending" | "sent" | "error" | "limited"; demoLink?: string }>({ step: "idle" });
+  // How often a link went to this address; 0 shows the form.
+  const [sent, setSent] = useState(0);
+  const [demoLink, setDemoLink] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [wait, setWait] = useCountdown();
 
-  async function sendLink(e: React.FormEvent) {
-    e.preventDefault();
-    setState({ step: "sending" });
+  async function sendLink() {
+    const pressed = document.activeElement as HTMLElement | null;
+    setBusy(true);
+    setProblem(null);
     const r = await fetch("/api/auth/email", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, next: mailNext }) }).catch(() => null);
-    const data = (await r?.json().catch(() => ({}))) as { demoLink?: string };
-    if (r?.ok) {
-      focusNext(() => sent.current);
-      setState({ step: "sent", demoLink: data.demoLink });
-    } else setState({ step: r?.status === 429 ? "limited" : "error" });
+    const answer = await linkAnswer(r);
+    setBusy(false);
+    if (answer.problem === null) {
+      focusNext(() => message.current);
+      setSent(sent + 1);
+      setDemoLink(answer.demoLink);
+      setWait(RESEND_SECONDS);
+      return;
+    }
+    setProblem(problemText(t, answer));
+    if (answer.problem === "address") setSent(0);
+    if (answer.wait) setWait(answer.wait);
+    // The button lost the focus while it was off; it gets it back unless it
+    // has to wait or the address is what to change.
+    focusNext(() => (answer.problem === "address" ? field.current : sent && answer.wait ? message.current : pressed));
+  }
+  function otherAddress() {
+    setSent(0);
+    setProblem(null);
+    // Selected: typing replaces it, and a typo is still there to correct.
+    focusNext(() => {
+      field.current?.select();
+      return field.current;
+    });
   }
 
   return (
@@ -37,33 +64,27 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
         </a>
       )}
       {config.email &&
-        (state.step === "sent" ? (
-          <div className="notice success" ref={sent} tabIndex={-1}>
-            <p>{t(`Wir haben dir einen Link an ${email} geschickt. Er gilt 15 Minuten.`, `We sent a link to ${email}. It is valid for 15 minutes.`)}</p>
-            {state.demoLink && (
-              <p>
-                {t("Demo ohne E-Mail-Versand:", "Demo without e-mail delivery:")} <a href={state.demoLink}>{t("Link öffnen", "Open the link")}</a>
-              </p>
-            )}
-          </div>
+        (sent > 0 ? (
+          <LinkSent ref={message} email={email} sent={sent} demoLink={demoLink} wait={wait} busy={busy} problem={problem} onAgain={() => void sendLink()} onOther={otherAddress} />
         ) : (
-          <form className="email-login" onSubmit={sendLink}>
+          <form
+            className="email-login"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendLink();
+            }}
+          >
             <label htmlFor="login-email">{t("Oder mit einem Link per E-Mail", "Or with a link by e-mail")}</label>
             <div className="row">
-              <input id="login-email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("du@beispiel.de", "you@example.org")} />
-              <button type="submit" className="button" disabled={state.step === "sending"}>
+              <input id="login-email" ref={field} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("du@beispiel.de", "you@example.org")} />
+              <button type="submit" className="button" disabled={busy}>
                 <EnvelopeSimple size={16} aria-hidden="true" />
                 {t("Link senden", "Send link")}
               </button>
             </div>
-            {state.step === "limited" && (
+            {problem && (
               <p className="field-error" role="alert">
-                {t("Zu viele Versuche – bitte warte etwas.", "Too many attempts – please wait a bit.")}
-              </p>
-            )}
-            {state.step === "error" && (
-              <p className="field-error" role="alert">
-                {t("Das hat nicht geklappt. Stimmt die Adresse?", "That didn't work. Is the address right?")}
+                {problem}
               </p>
             )}
           </form>
@@ -79,4 +100,77 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
       {!config.github && !config.email && !config.demo && <p className="notice warning">{t("Anmelden ist auf diesem Server noch nicht eingerichtet.", "Signing in is not set up on this server yet.")}</p>}
     </div>
   );
+}
+
+// After the form: where the link went, and what to do when it does not
+// arrive. `wait`: seconds until "Erneut senden" works.
+export function LinkSent({
+  email,
+  sent,
+  demoLink,
+  wait,
+  busy,
+  problem,
+  onAgain,
+  onOther,
+  ref,
+}: {
+  email: string;
+  sent: number;
+  demoLink?: string;
+  wait: number;
+  busy: boolean;
+  problem: string | null;
+  onAgain: () => void;
+  onOther: () => void;
+  ref?: Ref<HTMLDivElement>;
+}) {
+  const t = useT();
+  return (
+    <div className="email-sent">
+      <div className="notice success" ref={ref} tabIndex={-1}>
+        <p>
+          {sent > 1
+            ? t(`Wir haben dir noch einen Link an ${email} geschickt. Er gilt 15 Minuten.`, `We sent another link to ${email}. It is valid for 15 minutes.`)
+            : t(`Wir haben dir einen Link an ${email} geschickt. Er gilt 15 Minuten.`, `We sent a link to ${email}. It is valid for 15 minutes.`)}
+        </p>
+        {demoLink && (
+          <p>
+            {t("Demo ohne E-Mail-Versand:", "Demo without e-mail delivery:")} <a href={demoLink}>{t("Link öffnen", "Open the link")}</a>
+          </p>
+        )}
+      </div>
+      <div className="email-sent-actions">
+        <button type="button" className="button small" onClick={onOther} disabled={busy}>
+          {t("Andere Adresse verwenden", "Use another address")}
+        </button>
+        <button type="button" className="button small" onClick={onAgain} disabled={busy || wait > 0}>
+          {wait > 0 ? t(`Erneut senden in ${waitText(t, wait)}`, `Send again in ${waitText(t, wait)}`) : t("Erneut senden", "Send again")}
+        </button>
+      </div>
+      {problem && (
+        <p className="field-error" role="alert">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Seconds that count down to 0, by the clock: a tab in the background runs
+// its timers late.
+function useCountdown() {
+  const until = useRef(0);
+  const [left, setLeft] = useState(0);
+  const running = left > 0;
+  useEffect(() => {
+    if (!running) return;
+    const timer = setInterval(() => setLeft(Math.max(0, Math.ceil((until.current - Date.now()) / 1000))), 1000);
+    return () => clearInterval(timer);
+  }, [running]);
+  const start = (seconds: number) => {
+    until.current = Date.now() + seconds * 1000;
+    setLeft(seconds);
+  };
+  return [left, start] as const;
 }
