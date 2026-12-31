@@ -216,7 +216,8 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
         return;
       }
       if (data.error === "signed_out") return askToSignIn();
-      if (data.error === "invalid_form" && data.fields?.length) return refuse(refusedFields(t, data.fields, fields));
+      const refused = data.error === "invalid_form" ? refusedFields(t, data.fields ?? [], fields) : {};
+      if (Object.keys(refused).length) return refuse(refused);
       // Signed in again meanwhile, in another tab: the page takes over that session.
       if (data.error === "csrf") router.refresh();
       const text =
@@ -387,7 +388,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
             <span className="step-n">2</span>
             {t("Angaben", "Details")}
           </h2>
-          <p className="muted">{t(`Angemeldet als ${session.name}. Dein Name steht an der Vorlage.`, `Signed in as ${session.name}. Your name is shown on the template.`)}</p>
+          {!signedOut && <p className="muted">{t(`Angemeldet als ${session.name}. Dein Name steht an der Vorlage.`, `Signed in as ${session.name}. Your name is shown on the template.`)}</p>}
           <div className="fields">
             <Field name="titleDe" problem={problems.titleDe} label={t("Titel (Deutsch, optional)", "Title (German, optional)")}>
               <input {...mark("titleDe")} value={fields.titleDe} onChange={(e) => set("titleDe", e.target.value)} maxLength={LIMITS.title} lang="de" />

@@ -30,7 +30,7 @@ export function ReportButton({ slug }: { slug: string }) {
 
   if (state === "sent")
     return (
-      <p className="notice success" role="status" ref={thanks} tabIndex={-1}>
+      <p className="notice success" ref={thanks} tabIndex={-1}>
         {t("Danke! Wir sehen uns das an.", "Thanks! We'll take a look.")}
       </p>
     );

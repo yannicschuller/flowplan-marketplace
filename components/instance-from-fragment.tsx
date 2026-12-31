@@ -48,10 +48,13 @@ export function InstanceFromFragment() {
   }
 
   return (
-    <div className="instance-notice" role="status">
+    <div className="instance-notice">
       <div className="instance-notice-bar">
         <p>
-          {t("Instanz übernommen:", "Instance saved:")} <strong>{hostOf(taken)}</strong>
+          {/* Only this line: the address field below has a status of its own. */}
+          <span role="status">
+            {t("Instanz übernommen:", "Instance saved:")} <strong>{hostOf(taken)}</strong>
+          </span>
           {!editing && (
             <>
               <span aria-hidden="true"> · </span>

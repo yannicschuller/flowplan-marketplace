@@ -52,7 +52,12 @@ export function GithubPackage({ csrf, templateId, start, onPackage, onSignedOut 
           setState({ kind: "info", text: t(`Schon aktuell: Das neueste Release (${data.tag}) hast du bereits eingereicht.`, `Already up to date: you have submitted the newest release (${data.tag}).`) });
           return;
         }
-        if (data?.error === "signed_out") onSignedOut();
+        if (data?.error === "signed_out") {
+          // The page says so itself and offers the sign-in.
+          setState({ kind: "idle" });
+          onSignedOut();
+          return;
+        }
         // Signed in again meanwhile, in another tab: the page takes over that session.
         if (data?.error === "csrf") router.refresh();
         const text = {
@@ -63,7 +68,6 @@ export function GithubPackage({ csrf, templateId, start, onPackage, onSignedOut 
           no_package: t("Im neuesten Release ist keine .flowplan-template-Datei.", "The newest release has no .flowplan-template file."),
           too_large: t("Das Paket ist größer als 25 MB.", "The package is larger than 25 MB."),
           rate_limited: t("Zu viele Abrufe. Bitte versuch es in einer Stunde noch einmal.", "Too many requests. Please try again in an hour."),
-          signed_out: t("Du bist nicht mehr angemeldet.", "You are no longer signed in."),
           csrf: t("Deine Anmeldung hat sich geändert. Versuch es noch einmal.", "Your sign-in has changed. Please try again."),
           github_unreachable: t("GitHub antwortet gerade nicht. Bitte versuch es später noch einmal.", "GitHub isn't answering right now. Please try again later."),
         }[data?.error ?? ""];

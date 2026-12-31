@@ -38,7 +38,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
       )}
       {config.email &&
         (state.step === "sent" ? (
-          <div className="notice success" role="status" ref={sent} tabIndex={-1}>
+          <div className="notice success" ref={sent} tabIndex={-1}>
             <p>{t(`Wir haben dir einen Link an ${email} geschickt. Er gilt 15 Minuten.`, `We sent a link to ${email}. It is valid for 15 minutes.`)}</p>
             {state.demoLink && (
               <p>

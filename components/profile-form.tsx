@@ -13,10 +13,17 @@ export function ProfileForm({ name, csrf }: { name: string; csrf: string }) {
   }
   return (
     <form className="row profile" onSubmit={save}>
-      <input value={value} onChange={(e) => {
+      <input
+        value={value}
+        onChange={(e) => {
           setValue(e.target.value);
           setState("idle");
-        }} minLength={2} maxLength={60} aria-label={t("Name", "Name")} required />
+        }}
+        minLength={2}
+        maxLength={60}
+        aria-label={t("Name", "Name")}
+        required
+      />
       <button type="submit" className="button">
         {t("Speichern", "Save")}
       </button>
