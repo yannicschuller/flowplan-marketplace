@@ -2312,6 +2312,32 @@ dialog.sheet::backdrop {
   font-weight: 560;
   font-size: 14px;
 }
+.email-sent {
+  display: grid;
+  gap: 12px;
+}
+.email-sent .notice {
+  overflow-wrap: anywhere;
+}
+.email-sent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+/* It says how long the pause is: not faded, that would be hard to read. */
+.email-sent-actions .button:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+/* One below the other on phones: side by side, "Send again" would jump into
+   the first row when its pause is over and its label gets shorter. */
+@media (max-width: 520px) {
+  .email-sent-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 .demo-login .button {
   width: 100%;
 }
