@@ -11,6 +11,7 @@ export function Sheet({
   onClose,
   title,
   alert,
+  busy,
   children,
 }: {
   open: boolean;
@@ -18,6 +19,9 @@ export function Sheet({
   title: string;
   // A question that needs an answer (role alertdialog).
   alert?: boolean;
+  // Work is running: it stays open. A browser may close it all the same (a
+  // second Escape), so onClose always follows and a failure opens it again.
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   const t = useT();
@@ -35,15 +39,18 @@ export function Sheet({
       className="sheet"
       role={alert ? "alertdialog" : undefined}
       aria-labelledby={titleId}
+      onCancel={(e) => {
+        if (busy) e.preventDefault();
+      }}
       onClose={onClose}
       // A click on the backdrop (the dialog element itself) closes it.
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && !busy) onClose();
       }}
     >
       <div className="sheet-head">
         <h2 id={titleId}>{title}</h2>
-        <button type="button" className="icon-button" onClick={onClose} aria-label={t("Schließen", "Close")}>
+        <button type="button" className="icon-button" onClick={onClose} disabled={busy} aria-label={t("Schließen", "Close")}>
           <X size={16} weight="bold" aria-hidden="true" />
         </button>
       </div>

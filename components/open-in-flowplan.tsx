@@ -8,6 +8,7 @@
 // (MARKETPLACE_DEFAULT_INSTANCE, app.flowplan.org) is offered as one button.
 import { useEffect, useRef, useState } from "react";
 import { useT } from "./i18n";
+import { useFocusNext } from "./focus-next";
 import { checkInstanceUrl, importAddress, instanceTooOld, parseInstanceReady, templateMessage } from "@/lib/handover";
 import { INSTANCE_CHANGED_EVENT, INSTANCE_EDIT_EVENT, boxMode, hostOf, readSavedInstance, writeSavedInstance } from "@/lib/instance";
 import { InstanceForm } from "./instance-form";
@@ -38,6 +39,16 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
   const box = useRef<HTMLDivElement>(null);
   const cleanup = useRef<(() => void) | null>(null);
   const proceed = useRef<(() => void) | null>(null);
+  const openButton = useRef<HTMLButtonElement>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const outcome = useRef<HTMLParagraphElement>(null);
+  const focusNext = useFocusNext();
+  // The address field closes: the focus goes back to the button that opened
+  // it, or to the field when it stays (no instance left to show).
+  const closeField = () => {
+    focusNext(() => changeButton.current ?? box.current?.querySelector("input"));
+    setEditing(false);
+  };
 
   useEffect(() => {
     setSaved(readSavedInstance());
@@ -124,6 +135,8 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
       const ready = parseInstanceReady(event.data);
       if (!ready || sent) return;
       if (instanceTooOld(ready.version, template.minVersion) === "older") {
+        // It has answered; how long the visitor thinks about it doesn't matter.
+        window.clearTimeout(timer);
         proceed.current = send;
         setState({ step: "older", version: ready.version });
         return;
@@ -178,6 +191,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
           onSave={(origin) => {
             writeSavedInstance(origin);
             setSaved(origin);
+            focusNext(() => openButton.current);
             setEditing(false);
           }}
         >
@@ -191,7 +205,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
                     // Back to the preselected instance: forget the own one.
                     if (saved) writeSavedInstance(null);
                     setSaved(null);
-                    setEditing(false);
+                    closeField();
                   }}
                 >
                   {saved ? t(`Stattdessen ${defaultHost} verwenden`, `Use ${defaultHost} instead`) : t(`Zurück zu ${defaultHost}`, `Back to ${defaultHost}`)}
@@ -199,7 +213,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
               ) : null}
               {saved && defaultInstance && saved !== defaultInstance && <span aria-hidden="true"> · </span>}
               {saved && (
-                <button type="button" className="link" onClick={() => setEditing(false)}>
+                <button type="button" className="link" onClick={closeField}>
                   {t("Abbrechen", "Cancel")}
                 </button>
               )}
@@ -212,7 +226,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
                     onClick={() => {
                       writeSavedInstance(null);
                       setSaved(null);
-                      setEditing(false);
+                      closeField();
                     }}
                   >
                     {t("Adresse vergessen", "Forget address")}
@@ -224,20 +238,14 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
         </InstanceForm>
       ) : (
         <>
-          <button type="button" className="button primary big" onClick={open} disabled={state.step === "waiting"}>
+          <button ref={openButton} type="button" className="button primary big" onClick={open} disabled={state.step === "waiting"}>
             <ArrowSquareOut size={18} weight="bold" aria-hidden="true" />
             {openLabel(target ? hostOf(target) : "Flowplan")}
           </button>
           <p className="instance-line">
-            {mode === "saved" ? (
-              <button type="button" className="link" onClick={() => setEditing(true)}>
-                {t("Instanz ändern", "Change instance")}
-              </button>
-            ) : (
-              <button type="button" className="link" onClick={() => setEditing(true)}>
-                {t("Eigene Instanz verwenden …", "Use your own instance …")}
-              </button>
-            )}
+            <button ref={changeButton} type="button" className="link" onClick={() => setEditing(true)}>
+              {mode === "saved" ? t("Instanz ändern", "Change instance") : t("Eigene Instanz verwenden …", "Use your own instance …")}
+            </button>
           </p>
           {targetCheck?.ok && targetCheck.warning && (
             <p className="field-warning">
@@ -255,7 +263,14 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
             )}
           </p>
           <div className="row">
-            <button type="button" className="button" onClick={() => proceed.current?.()}>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                focusNext(() => outcome.current);
+                proceed.current?.();
+              }}
+            >
               {t("Trotzdem senden", "Send anyway")}
             </button>
             <button
@@ -263,6 +278,7 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
               className="button ghost"
               onClick={() => {
                 cleanup.current?.();
+                focusNext(() => openButton.current);
                 setState({ step: "idle" });
               }}
             >
@@ -272,12 +288,12 @@ export function OpenInFlowplan({ template, defaultInstance }: { template: Templa
         </div>
       )}
       {state.step === "sent" && (
-        <p className="notice success" role="status">
+        <p className="notice success" role="status" ref={outcome} tabIndex={-1}>
           <CheckCircle size={16} aria-hidden="true" /> {t("An Flowplan übergeben – dort geht es weiter.", "Handed over to Flowplan – continue there.")}
         </p>
       )}
       {state.step === "error" && (
-        <p className="notice error" role="alert">
+        <p className="notice error" role="alert" ref={outcome} tabIndex={-1}>
           {errorText(state.reason)}
         </p>
       )}

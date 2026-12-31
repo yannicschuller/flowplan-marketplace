@@ -13,12 +13,21 @@ export function ProfileForm({ name, csrf }: { name: string; csrf: string }) {
   }
   return (
     <form className="row profile" onSubmit={save}>
-      <input value={value} onChange={(e) => setValue(e.target.value)} minLength={2} maxLength={60} aria-label={t("Name", "Name")} required />
+      <input value={value} onChange={(e) => {
+          setValue(e.target.value);
+          setState("idle");
+        }} minLength={2} maxLength={60} aria-label={t("Name", "Name")} required />
       <button type="submit" className="button">
         {t("Speichern", "Save")}
       </button>
-      {state === "saved" && <span className="muted">{t("Gespeichert. Gilt für neue Versionen deiner Pakete.", "Saved. Applies to new versions of your packages.")}</span>}
-      {state === "error" && <span className="field-error">{t("Das hat nicht geklappt.", "That didn't work.")}</span>}
+      <span className="muted" role="status">
+        {state === "saved" && t("Gespeichert. Hier gilt der Name sofort, in deinen Paketen ab der nächsten Version.", "Saved. Shown here at once, in your packages from their next version.")}
+      </span>
+      {state === "error" && (
+        <span className="field-error" role="alert">
+          {t("Das hat nicht geklappt.", "That didn't work.")}
+        </span>
+      )}
     </form>
   );
 }

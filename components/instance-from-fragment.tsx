@@ -4,8 +4,9 @@
 // from the address bar, and say so once when it changed. The fragment is
 // never sent to the server – browsers don't send it, and nothing here logs
 // or posts it anywhere.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "./i18n";
+import { useFocusNext } from "./focus-next";
 import { INSTANCE_EDIT_EVENT, hostOf, parseFromFragment, readSavedInstance, writeSavedInstance } from "@/lib/instance";
 import { InstanceForm } from "./instance-form";
 import { X } from "@phosphor-icons/react/dist/ssr/X";
@@ -14,6 +15,8 @@ export function InstanceFromFragment() {
   const t = useT();
   const [taken, setTaken] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const focusNext = useFocusNext();
 
   useEffect(() => {
     const read = () => {
@@ -52,7 +55,7 @@ export function InstanceFromFragment() {
           {!editing && (
             <>
               <span aria-hidden="true"> · </span>
-              <button type="button" className="link" onClick={change}>
+              <button ref={changeButton} type="button" className="link" onClick={change}>
                 {t("ändern", "change")}
               </button>
             </>
@@ -71,6 +74,7 @@ export function InstanceFromFragment() {
           onSave={(origin) => {
             writeSavedInstance(origin);
             setTaken(origin);
+            focusNext(() => changeButton.current);
             setEditing(false);
           }}
         />
