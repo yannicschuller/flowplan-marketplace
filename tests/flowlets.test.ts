@@ -333,7 +333,7 @@ test("seed/official: the Flowlets are clean, published with their pictures, and 
   const from = new URL("../seed/official/", import.meta.url);
   const dir = mkdtempSync(join(tmpdir(), "official-"));
   const files = readdirSync(from).filter((n) => n.startsWith("flowlet-"));
-  assert.equal(files.length, 6);
+  assert.equal(files.length, 7);
   for (const file of files) {
     const bytes = readFileSync(new URL(file, from));
     assert.deepEqual((await scanPackage(bytes)).findings.filter((f) => f.severity !== "info"), [], file);
