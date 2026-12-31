@@ -21,15 +21,7 @@ export function pickLocale(cookie: string | undefined | null, acceptLanguage: st
 }
 // The language switches (header and footer): /lang/<locale> remembers the
 // choice in the language cookie and goes back to `back` (path and query of
-// the page the visitor is on, from the proxy's x-url header or the referer).
-export function backPath(url: string | null | undefined) {
-  try {
-    const u = new URL(url || "/", "http://x");
-    return u.pathname + u.search;
-  } catch {
-    return "/";
-  }
-}
+// the page the visitor is on).
 export const switchLanguageHref = (locale: Locale, back: string) => `/lang/${locale}?next=${encodeURIComponent(back)}`;
 
 export type T = (de: string, en: string) => string;

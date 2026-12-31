@@ -1,17 +1,15 @@
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
-import { pageBack, pageSession, pageT } from "@/lib/page";
+import { pageSession, pageT } from "@/lib/page";
 import { legalUrl } from "@/lib/legal";
 import { SOURCE_URL, websiteLinks } from "@/lib/site-links";
-import { switchLanguageHref, type Locale } from "@/lib/i18n";
+import { FooterLanguages } from "./language-switch";
 
 // flowplan.org's footer (as on the plans site): the brand with a line,
 // columns of links (the website, the marketplace, the legal pages) and a
 // bottom row with the source and the language choice.
 export async function SiteFooter() {
-  const [{ t, locale }, back, session] = await Promise.all([pageT(), pageBack(), pageSession()]);
-  // Back to the page the visitor is on after switching the language.
-  const switchTo = (l: Locale) => switchLanguageHref(l, back);
+  const [{ t, locale }, session] = await Promise.all([pageT(), pageSession()]);
   const site = websiteLinks(locale);
   return (
     <footer className="site-footer">
@@ -54,11 +52,7 @@ export async function SiteFooter() {
       <div className="footer-bottom">
         <a href={SOURCE_URL}>{t("Quellcode", "Source code")}</a>
         <span>{t("Freie Software unter der AGPL-3.0", "Free software under the AGPL-3.0")}</span>
-        <span className="lang-switch" aria-label={t("Sprache", "Language")}>
-          {locale === "de" ? <strong>Deutsch</strong> : <a href={switchTo("de")} hrefLang="de">Deutsch</a>}
-          {" · "}
-          {locale === "en" ? <strong>English</strong> : <a href={switchTo("en")} hrefLang="en">English</a>}
-        </span>
+        <FooterLanguages />
       </div>
     </footer>
   );
