@@ -1,5 +1,6 @@
 // Reports about published templates: anyone may send one (no account),
 // rate-limited per hashed IP; admins see and resolve them (lib/admin.ts).
+import { notifyReport } from "./discord";
 import { newId, now, run } from "./db";
 import { HttpError } from "./http";
 import { hit, ipKey } from "./rate-limit";
@@ -21,5 +22,6 @@ export function createReport(input: { slug?: unknown; reason?: unknown; text?: u
   hit(`report:${key}:${template.t_id}`, REPORT_LIMITS.perTemplatePerDay, 86_400, at);
   const id = newId();
   run("INSERT INTO reports(id,template_id,version_id,reason,text,created_at) VALUES(?,?,?,?,?,?)", id, template.t_id, template.id, reason, text, at);
+  void notifyReport({ title: template.title, kind: template.kind, reason });
   return { id };
 }

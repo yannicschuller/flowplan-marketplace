@@ -73,6 +73,20 @@ export const config = {
       from,
     };
   },
+  // The webhook of the admins' Discord channel (lib/discord.ts). Whoever knows
+  // the address can post there, so a wrong one is refused without repeating it.
+  discordWebhook: () => {
+    const value = text("MARKETPLACE_DISCORD_WEBHOOK");
+    if (!value) return null;
+    if (/^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w-]+$/.test(value)) return value;
+    console.error("MARKETPLACE_DISCORD_WEBHOOK is not the address of a Discord webhook.");
+    return null;
+  },
+  // The address of flowplan-admin, for the links in those messages.
+  adminUrl: () => {
+    const value = text("MARKETPLACE_ADMIN_URL");
+    return /^https:\/\/[\w.-]+(?::\d+)?\/?$/.test(value) ? value.replace(/\/$/, "") : null;
+  },
   // Legal pages (validated https addresses).
   impressumUrl: () => httpsUrl("MARKETPLACE_IMPRESSUM_URL", DEFAULT_IMPRESSUM_URL),
   privacyUrl: () => httpsUrl("MARKETPLACE_PRIVACY_URL", DEFAULT_PRIVACY_URL),

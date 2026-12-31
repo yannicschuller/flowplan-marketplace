@@ -1,5 +1,6 @@
 // Templates and their versions: submitting, editing, withdrawing, and the
 // public views of what is published.
+import { notifySubmission } from "./discord";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 import { all, newId, now, one, run, transaction } from "./db";
@@ -216,7 +217,7 @@ export async function submit(user: User, packageBytes: Uint8Array, formInput: un
   const kind = inspection.manifest!.kind;
   const source = sourceFromToken(user, opts.source, packageBytes);
   const at = now();
-  return transaction(() => {
+  const made = transaction(() => {
     let template: TemplateRow;
     if (opts.templateId) {
       template = requireOwnTemplate(user, opts.templateId);
@@ -255,6 +256,8 @@ export async function submit(user: User, packageBytes: Uint8Array, formInput: un
     run("UPDATE templates SET updated_at=? WHERE id=?", at, template.id);
     return { templateId: template.id, slug: template.slug, versionId: version.id, number, findings: inspection.findings };
   });
+  void notifySubmission({ versionId: made.versionId, title: form.title, kind, number: made.number });
+  return made;
 }
 
 // One version row; "published" (official templates) is decided at once.
@@ -342,6 +345,8 @@ export async function editSubmission(user: User, versionId: string, packageBytes
     const source = sourceFromToken(user, sourceNote, packageBytes);
     run("UPDATE versions SET source=? WHERE id=?", source ? JSON.stringify(source) : "", version.id);
   }
+  // Changing one that still waits is no news.
+  if (version.status === "changes_requested") void notifySubmission({ versionId: version.id, title: form.title, kind: template.kind, number: version.number, again: true });
   return { templateId: template.id, slug: template.slug, versionId: version.id, number: version.number, status: next, findings: inspection.findings };
 }
 

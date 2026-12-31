@@ -15,6 +15,8 @@ export function useTempData() {
   process.env.MARKETPLACE_ADMIN_TOKEN = ADMIN_TOKEN;
   delete process.env.MARKETPLACE_DEMO;
   delete process.env.SMTP_HOST;
+  delete process.env.MARKETPLACE_DISCORD_WEBHOOK;
+  delete process.env.MARKETPLACE_ADMIN_URL;
   delete process.env.GITHUB_CLIENT_ID;
   after(() => {
     closeDb();
