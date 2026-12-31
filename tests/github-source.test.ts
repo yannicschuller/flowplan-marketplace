@@ -64,11 +64,13 @@ test("a repository is named as owner/name or by its address", () => {
 
 test("the newest release's package is fetched, submitted and named as the source", async () => {
   const a = githubAuthor();
-  const g = github();
+  // One package: built a second time, its bytes can differ.
+  const built = docPackage();
+  const g = github({ assets: [{ id: 7, name: "plan.flowplan-template", bytes: built }] });
   const r = await ask(a, { repo: "https://github.com/yuna/old" }, g);
   assert.equal(r.status, 200);
   const bytes = Buffer.from(await r.arrayBuffer());
-  assert.deepEqual(bytes, docPackage());
+  assert.deepEqual(bytes, built);
   const note = r.headers.get("x-package-source")!;
   const sent = await send(a, bytes, note);
   assert.equal(sent.status, 201);
