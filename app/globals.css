@@ -47,6 +47,8 @@
   --hover: #ebe8e0;
   --border: #e9e7f1;
   --hairline-strong: #d6d3f5;
+  /* Around fields: at least 3:1 on every ground of the site. */
+  --field-border: #8a88a5;
   --text: #17172b;
   --muted: #5b5d7a;
   --secondary: #4b4d68;
@@ -97,6 +99,7 @@
     --hover: #26263a;
     --border: #2b2b42;
     --hairline-strong: #3a3a5c;
+    --field-border: #6b6b93;
     --text: #ececf6;
     --muted: #a2a4c0;
     --secondary: #b8b9d4;
@@ -165,6 +168,12 @@ a {
 a:hover {
   text-decoration: underline;
 }
+/* Links in running text: colour alone doesn't tell them from the words
+   around them. Navigation, chips, cards and buttons show what they are. */
+:is(.prose, .lede, .byline, .hint, .notice, .radio, .checkbox, .meta, .version-meta) a,
+.instance-notice .link {
+  text-decoration: underline;
+}
 :focus-visible {
   outline: 2px solid var(--blue);
   outline-offset: 3px;
@@ -222,7 +231,7 @@ select {
   width: 100%;
   min-height: 44px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 12px;
   padding: 10px 14px;
   transition: border-color 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
@@ -234,7 +243,8 @@ input[type="radio"] {
 input:focus,
 textarea:focus,
 select:focus {
-  outline: none;
+  /* Not "none": forced colours (Windows high contrast) drop the ring and show this. */
+  outline: 2px solid transparent;
   border-color: var(--blue);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 16%, transparent);
 }
@@ -336,12 +346,6 @@ textarea {
   opacity: 0.6;
   cursor: progress;
 }
-@media (pointer: coarse) {
-  .button.small {
-    min-height: 44px;
-  }
-}
-
 /* The marketplace's own buttons on top of the website's pills. */
 .button:active {
   translate: 0 1px;
@@ -951,7 +955,7 @@ input[type="checkbox"] {
   align-items: center;
   gap: 8px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 999px;
   padding: 6px 6px 6px 20px;
   box-shadow: var(--shadow-lift);
@@ -961,7 +965,7 @@ input[type="checkbox"] {
     box-shadow 0.2s var(--ease-out);
 }
 .search:focus-within {
-  border-color: color-mix(in srgb, var(--blue) 55%, var(--border));
+  border-color: var(--blue);
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--blue) 14%, transparent),
     var(--shadow-lift);
@@ -3579,4 +3583,44 @@ body:has(.connect) main {
 }
 .me-card > .notice {
   margin: 0 0 14px;
+}
+
+/* ---------- Touch: everything one taps is at least 44 px ----------
+   At the end of the file, after the sizes for a mouse it takes the place of. */
+@media (pointer: coarse) {
+  .button.small,
+  .chip,
+  .submission-head .button,
+  .version-actions .button,
+  .site-footer a {
+    min-height: 44px;
+  }
+  .header-lang a,
+  .site-footer a {
+    min-width: 44px;
+  }
+  .icon-button,
+  .sheet-head .icon-button,
+  .wf-controls button,
+  .wf-panel-head button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .brand,
+  .sort a,
+  .tags a,
+  .back,
+  .submission-head h2 a,
+  .section-head a,
+  .versions li > a,
+  .instance-line .link,
+  .instance-notice .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  /* Not a flex box: that would take its arrow away. */
+  .flowlet-files summary {
+    padding-block: 11px;
+  }
 }
