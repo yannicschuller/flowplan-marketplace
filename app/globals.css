@@ -2330,6 +2330,14 @@ dialog.sheet::backdrop {
   opacity: 1;
   color: var(--muted);
 }
+/* One below the other on phones: side by side, "Send again" would jump into
+   the first row when its pause is over and its label gets shorter. */
+@media (max-width: 520px) {
+  .email-sent-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
 .demo-login .button {
   width: 100%;
 }
