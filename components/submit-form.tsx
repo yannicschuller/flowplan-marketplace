@@ -2,14 +2,20 @@
 // /submit: receives a package from a Flowplan instance (contract §2) or from
 // the upload field, checks it on the server (nothing stored yet), prefills
 // the form and submits it. Sign-in can happen in between: the package waits
-// in IndexedDB (components/pending-package.ts).
-import { useCallback, useEffect, useRef, useState } from "react";
+// in IndexedDB (components/pending-package.ts), with the details when the
+// session ended while the form was being filled in.
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { useT } from "./i18n";
 import { READY_MESSAGE, fromOpener, parsePackageMessage, MAX_PACKAGE_BYTES } from "@/lib/handover";
-import { CATEGORIES, DEFAULT_LICENSE, KINDS, LANGUAGES, LICENSES, categoryLabel, kindLabel, languageLabel, licenseLabel, LICENSE_URLS } from "@/lib/catalog";
+import { CATEGORIES, KINDS, LANGUAGES, LICENSES, categoryLabel, kindLabel, languageLabel, licenseLabel, LICENSE_URLS } from "@/lib/catalog";
 import { LIMITS } from "@/lib/limits";
 import { formatBytes } from "@/lib/i18n";
-import { clearPending, loadPending, savePending, type PendingPackage } from "./pending-package";
+import { EMPTY_FIELDS, answerOf, formProblems, refusedFields, tagsOf, type Fields, type Problems } from "@/lib/submit-form";
+import type { SubmitMode } from "@/lib/submit-target";
+import type { Finding } from "@/lib/package";
+import { useFocusNext } from "./focus-next";
+import { clearPending, loadDetails, loadPending, saveDetails, savePending, type PendingPackage } from "./pending-package";
 import { GithubPackage, readSource, type GithubStart } from "./github-package";
 import { LoginOptions, type LoginConfig } from "./login-options";
 import { UploadSimple } from "@phosphor-icons/react/dist/ssr/UploadSimple";
@@ -26,28 +32,6 @@ import type { ViewerData } from "@/lib/workflow-viewer";
 import type { StudyMeta } from "@/lib/study-meta";
 import { StudySamples } from "./study-samples";
 
-export type Fields = {
-  // The English title is required, the German one optional; the server
-  // derives template.json `title` from them (lib/store.ts parseAuthorForm).
-  titleDe: string;
-  titleEn: string;
-  summaryDe: string;
-  summaryEn: string;
-  descriptionDe: string;
-  descriptionEn: string;
-  category: string;
-  tags: string;
-  language: string;
-  minVersion: string;
-  license: string;
-  rights: boolean;
-  changelog: string;
-};
-export type SubmitMode =
-  | { type: "new" }
-  | { type: "version"; templateId: string; title: string; kind: string }
-  | { type: "edit"; versionId: string; status: string; kind: string; number: number };
-type Finding = { level: "error" | "warning" | "info"; code: string; de: string; en: string; at?: string };
 type Inspection = {
   ok: boolean;
   manifest: { kind: string; title: string; titles?: { de?: string; en?: string }; summary: { de?: string; en?: string }; description?: { de?: string; en?: string }; category: string; tags: string[]; minVersion: string; language: string } | null;
@@ -62,23 +46,30 @@ type Inspection = {
   study?: { meta: StudyMeta; images: Record<string, string> } | null;
 };
 
-const EMPTY: Fields = { titleDe: "", titleEn: "", summaryDe: "", summaryEn: "", descriptionDe: "", descriptionEn: "", category: "other", tags: "", language: "de", minVersion: "0.9.4", license: DEFAULT_LICENSE, rights: false, changelog: "" };
-
 export function SubmitForm({ session, mode, initial, login, returnTo, englishRequired = false, githubStart = null }: { githubStart?: GithubStart | null; session: { name: string; csrf: string; github: boolean } | null; mode: SubmitMode; initial: Fields | null; login: LoginConfig; returnTo: string; englishRequired?: boolean }) {
   const t = useT();
   const locale = t("de", "en") as "de" | "en";
   const [pkg, setPkg] = useState<PendingPackage | null>(null);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [checking, setChecking] = useState(false);
-  const [fields, setFields] = useState<Fields>(initial ?? EMPTY);
+  const [fields, setFields] = useState<Fields>(initial ?? EMPTY_FIELDS);
+  const [problems, setProblems] = useState<Problems>({});
   const [previewUrls, setPreviewUrls] = useState<string[]>([]);
   const [handover, setHandover] = useState<"none" | "waiting" | "received" | "no-opener">("none");
-  const [status, setStatus] = useState<{ kind: "idle" | "sending" } | { kind: "error"; text: string; findings?: Finding[]; fields?: string[] }>({ kind: "idle" });
+  const [status, setStatus] = useState<{ kind: "idle" | "sending" | "signed-out" } | { kind: "error"; text: string; findings?: Finding[] }>({ kind: "idle" });
   const prefilled = useRef(!!initial);
+  const root = useRef<HTMLDivElement>(null);
+  const signIn = useRef<HTMLHeadingElement>(null);
+  const focusNext = useFocusNext();
+  const router = useRouter();
+  // Which submission the kept details belong to.
+  const target = mode.type === "edit" ? `edit:${mode.versionId}` : mode.type === "version" ? `version:${mode.templateId}` : "new";
 
   const accept = useCallback(
-    async (next: PendingPackage, save = true) => {
+    // `kept`: the details came back with the package, the package fills in nothing.
+    async (next: PendingPackage, save = true, kept = false) => {
       setPkg(next);
+      setProblems(({ package: _, ...others }) => others);
       setInspection(null);
       setChecking(true);
       if (save) await savePending(next);
@@ -91,7 +82,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           old.forEach((u) => URL.revokeObjectURL(u));
           return data.previews.map((p) => URL.createObjectURL(new Blob([Uint8Array.from(atob(p.data), (c) => c.charCodeAt(0))], { type: p.type })));
         });
-        const m = data.manifest;
+        const m = kept ? null : data.manifest;
         if (m && !prefilled.current) {
           prefilled.current = true;
           setFields((f) => ({
@@ -145,14 +136,31 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
     }
     // Back from signing in (or a reload): the package that was waiting.
     if ((params.get("handover") !== "1" || params.get("restore") === "1") && params.get("github") !== "1")
-      void loadPending().then((saved) => {
-        if (saved) void accept(saved, false);
+      void loadPending().then(async (saved) => {
+        const details = await loadDetails(target, saved);
+        if (details) {
+          prefilled.current = true;
+          setFields(details);
+        }
+        if (saved) void accept(saved, false, !!details);
       });
     return () => stop();
-  }, [accept]);
+  }, [accept, target]);
+
+  // Signed out meanwhile: the details wait with the package for the next sign-in.
+  const signedOut = status.kind === "signed-out";
+  useEffect(() => {
+    if (signedOut) void saveDetails({ target, package: pkg?.at ?? null, fields, at: Date.now() });
+  }, [signedOut, target, pkg, fields]);
+  const askToSignIn = useCallback(() => {
+    focusNext(() => signIn.current);
+    setStatus({ kind: "signed-out" });
+  }, [focusNext]);
 
   async function pickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    // Cleared, or choosing the same file again (corrected meanwhile) is no change to the browser.
+    e.target.value = "";
     if (!file) return;
     if (file.size > MAX_PACKAGE_BYTES) {
       setInspection({ ok: false, manifest: null, findings: [{ level: "error", code: "package-too-large", de: "Das Paket ist größer als 25 MB.", en: "The package is larger than 25 MB." }], size: file.size, previews: [] });
@@ -161,55 +169,79 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
     await accept({ name: file.name, bytes: await file.arrayBuffer(), origin: null, at: Date.now() });
   }
 
-  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => setFields((f) => ({ ...f, [key]: value }));
+  const set = <K extends keyof Fields>(key: K, value: Fields[K]) => {
+    setFields((f) => ({ ...f, [key]: value }));
+    // Where one language is enough, typing in one settles both.
+    const settled: (keyof Problems)[] = key === "summaryDe" || key === "summaryEn" ? ["summaryDe", "summaryEn"] : key === "titleDe" && !englishRequired ? ["titleDe", "titleEn"] : [key];
+    setProblems((p) => Object.fromEntries(Object.entries(p).filter(([name]) => !settled.includes(name as keyof Problems))));
+  };
   const needsPackage = mode.type !== "edit";
   const kindMismatch = !!inspection?.manifest && mode.type !== "new" && inspection.manifest.kind !== mode.kind;
   const packageOk = pkg ? !!inspection?.ok && !kindMismatch : !needsPackage;
-  const canSubmit = !!session && packageOk && fields.rights && (englishRequired ? fields.titleEn.trim().length >= 2 : fields.titleEn.trim().length !== 1 && (fields.titleEn.trim() || fields.titleDe.trim()).length >= 2) && fields.titleDe.trim().length !== 1 && !!(fields.summaryDe.trim() || fields.summaryEn.trim()) && status.kind !== "sending" && !checking;
+  const refuse = (found: Problems) => {
+    focusNext(() => root.current?.querySelector<HTMLElement>("[aria-invalid=true]"));
+    setProblems(found);
+    setStatus({ kind: "idle" });
+  };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!session || !canSubmit) return;
+    if (!session || checking || status.kind === "sending") return;
+    const missing: Problems = packageOk
+      ? {}
+      : {
+          package: !pkg
+            ? t("Zuerst ein Paket wählen.", "Choose a package first.")
+            : kindMismatch
+              ? t("Das Paket hat eine andere Art als die Vorlage.", "The package is of a different kind than the template.")
+              : t("Das Paket hat die Prüfung nicht bestanden.", "The package did not pass the checks."),
+        };
+    const found = { ...missing, ...formProblems(t, fields, { englishRequired }) };
+    if (Object.keys(found).length) return refuse(found);
+    setProblems({});
     setStatus({ kind: "sending" });
-    const body = new FormData();
-    body.set("csrf", session.csrf);
-    body.set(
-      "meta",
-      JSON.stringify({
-        ...fields,
-        tags: fields.tags
-          .split(/[,\n]/)
-          .map((x) => x.trim().replace(/^#/, ""))
-          .filter(Boolean),
-      }),
-    );
-    if (pkg) body.set("package", new Blob([pkg.bytes], { type: "application/zip" }), pkg.name);
-    if (pkg?.source) body.set("source", pkg.source);
-    const query = mode.type === "edit" ? `?edit=${mode.versionId}` : mode.type === "version" ? `?template=${mode.templateId}` : "";
-    const r = await fetch(`/api/submissions${query}`, { method: "POST", body, headers: { "x-csrf-token": session.csrf } }).catch(() => null);
-    const data = (await r?.json().catch(() => ({}))) as { error?: string; versionId?: string; findings?: Finding[]; fields?: string[] };
-    if (r?.ok) {
-      await clearPending();
-      location.href = `/me?sent=${data.versionId}`;
-      return;
+    const failed = t("Das hat nicht geklappt. Versuch es noch einmal.", "That didn't work. Please try again.");
+    try {
+      const body = new FormData();
+      body.set("csrf", session.csrf);
+      body.set("meta", JSON.stringify({ ...fields, tags: tagsOf(fields.tags) }));
+      if (pkg) body.set("package", new Blob([pkg.bytes], { type: "application/zip" }), pkg.name);
+      if (pkg?.source) body.set("source", pkg.source);
+      const query = mode.type === "edit" ? `?edit=${mode.versionId}` : mode.type === "version" ? `?template=${mode.templateId}` : "";
+      const r = await fetch(`/api/submissions${query}`, { method: "POST", body, headers: { "x-csrf-token": session.csrf } }).catch(() => null);
+      const data = await answerOf(r);
+      if (r?.ok) {
+        await clearPending();
+        location.href = `/me?sent=${data.versionId}`;
+        return;
+      }
+      if (data.error === "signed_out") return askToSignIn();
+      if (data.error === "invalid_form" && data.fields?.length) return refuse(refusedFields(t, data.fields, fields));
+      // Signed in again meanwhile, in another tab: the page takes over that session.
+      if (data.error === "csrf") router.refresh();
+      const text =
+        {
+          package_invalid: t("Das Paket hat die Prüfung nicht bestanden.", "The package did not pass the checks."),
+          pending_version: t("Eine Version dieser Vorlage wartet noch auf Prüfung.", "A version of this template is still waiting for review."),
+          kind_mismatch: t("Eine neue Version muss dieselbe Art haben.", "A new version must be of the same kind."),
+          rate_limited: t("Heute schon viele Einreichungen – bitte morgen weiter.", "Lots of submissions today already – please continue tomorrow."),
+          csrf: t("Deine Anmeldung hat sich geändert. Versuch es noch einmal.", "Your sign-in has changed. Please try again."),
+          too_large: t("Das Paket ist größer als 25 MB.", "The package is larger than 25 MB."),
+        }[data.error ?? ""] ?? failed;
+      setStatus({ kind: "error", text, findings: data.findings });
+    } catch {
+      setStatus({ kind: "error", text: failed });
     }
-    const text =
-      {
-        package_invalid: t("Das Paket hat die Prüfung nicht bestanden.", "The package did not pass the checks."),
-        invalid_form: data.fields?.includes("titleEn")
-          ? t("Bitte gib einen englischen Titel an – jede neue Vorlage und jede neue Version braucht ihn.", "Please enter an English title – every new template and every new version needs one.")
-          : t("Bitte prüfe die markierten Felder.", "Please check the highlighted fields."),
-        pending_version: t("Eine Version dieser Vorlage wartet noch auf Prüfung.", "A version of this template is still waiting for review."),
-        kind_mismatch: t("Eine neue Version muss dieselbe Art haben.", "A new version must be of the same kind."),
-        rate_limited: t("Heute schon viele Einreichungen – bitte morgen weiter.", "Lots of submissions today already – please continue tomorrow."),
-        signed_out: t("Du bist nicht mehr angemeldet.", "You are no longer signed in."),
-        too_large: t("Das Paket ist größer als 25 MB.", "The package is larger than 25 MB."),
-      }[data.error ?? ""] ?? t("Das hat nicht geklappt. Versuch es noch einmal.", "That didn't work. Please try again.");
-    setStatus({ kind: "error", text, findings: data.findings, fields: data.fields });
   }
 
+  const mark = (name: keyof Problems, hint = false) => ({
+    id: `submit-${name}`,
+    "aria-invalid": problems[name] ? true : undefined,
+    "aria-describedby": [problems[name] && `submit-${name}-problem`, hint && `submit-${name}-hint`].filter(Boolean).join(" ") || undefined,
+  });
+  const summaryHint = t("Pflicht in mindestens einer Sprache.", "Required in at least one language.");
   const source = pkg?.source ? readSource(pkg.source) : null;
-  const invalid = (field: string) => status.kind === "error" && !!status.fields?.includes(field);
+  const marked = Object.keys(problems).length > 0;
   const findings = inspection?.findings ?? [];
   const order = { error: 0, warning: 1, info: 2 };
   const heading =
@@ -222,7 +254,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
         : t("Vorlage einreichen", "Submit a template");
 
   return (
-    <div className="submit">
+    <div className="submit" ref={root}>
       <header className="page-head">
         <h1>{heading}</h1>
         <p className="lede">
@@ -238,12 +270,15 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           <span className="step-n">1</span>
           {t("Paket", "Package")}
         </h2>
-        {handover === "waiting" && !pkg && <p className="notice">{t("Warte auf das Paket aus Flowplan …", "Waiting for the package from Flowplan …")}</p>}
-        {handover === "no-opener" && !pkg && (
-          <p className="notice warning">
-            {t("Das Fenster, aus dem du gekommen bist, ist nicht mehr verbunden. Lade die Datei stattdessen hoch.", "The window you came from is no longer connected. Upload the file instead.")}
-          </p>
-        )}
+        {/* The status lines are there from the start, so that screen readers read what appears in them. */}
+        <div className="step-status" role="status">
+          {handover === "waiting" && !pkg && <p className="notice">{t("Warte auf das Paket aus Flowplan …", "Waiting for the package from Flowplan …")}</p>}
+          {handover === "no-opener" && !pkg && (
+            <p className="notice warning">
+              {t("Das Fenster, aus dem du gekommen bist, ist nicht mehr verbunden. Lade die Datei stattdessen hoch.", "The window you came from is no longer connected. Upload the file instead.")}
+            </p>
+          )}
+        </div>
         {pkg && (
           <div className="package-line">
             <strong>{pkg.name}</strong>
@@ -266,9 +301,10 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
                 ? t("Neues Paket hochladen (optional)", "Upload a new package (optional)")
                 : t(".flowplan-template-Datei hochladen", "Upload a .flowplan-template file")}
           </span>
-          <input type="file" accept=".flowplan-template,.zip,application/zip" onChange={pickFile} />
+          <input type="file" accept=".flowplan-template,.zip,application/zip" onChange={pickFile} {...mark("package")} />
         </label>
-        {session?.github && <GithubPackage csrf={session.csrf} templateId={mode.type === "version" ? mode.templateId : null} start={githubStart} onPackage={accept} />}
+        <Problem name="package" text={problems.package} />
+        {session?.github && <GithubPackage csrf={session.csrf} templateId={mode.type === "version" ? mode.templateId : null} start={githubStart} onPackage={accept} onSignedOut={askToSignIn} />}
         {!pkg && mode.type === "new" && (
           <p className="hint">
             {t(
@@ -283,28 +319,30 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
             )}
           </p>
         )}
-        {checking && <p className="notice">{t("Prüfe das Paket …", "Checking the package …")}</p>}
-        {kindMismatch && <p className="notice error">{t("Das Paket hat eine andere Art als die Vorlage.", "The package is of a different kind than the template.")}</p>}
-        {findings.length > 0 && (
-          <ul className="findings" aria-label={t("Ergebnis der Prüfung", "Check results")}>
-            {[...findings]
-              .sort((a, b) => order[a.level] - order[b.level])
-              .map((f, i) => (
-                <li key={i} className={`finding ${f.level}`}>
-                  {f.level === "error" ? <XCircle size={16} aria-hidden="true" /> : f.level === "warning" ? <Warning size={16} aria-hidden="true" /> : <Info size={16} aria-hidden="true" />}
-                  <span>
-                    {locale === "de" ? f.de : f.en}
-                    {f.at && <code>{f.at}</code>}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        )}
-        {inspection?.ok && !kindMismatch && (
-          <p className="notice success">
-            <CheckCircle size={16} aria-hidden="true" /> {t("Paket in Ordnung.", "Package looks good.")}
-          </p>
-        )}
+        <div className="step-status" role="status">
+          {checking && <p className="notice">{t("Prüfe das Paket …", "Checking the package …")}</p>}
+          {kindMismatch && <p className="notice error">{t("Das Paket hat eine andere Art als die Vorlage.", "The package is of a different kind than the template.")}</p>}
+          {findings.length > 0 && (
+            <ul className="findings" aria-label={t("Ergebnis der Prüfung", "Check results")}>
+              {[...findings]
+                .sort((a, b) => order[a.level] - order[b.level])
+                .map((f, i) => (
+                  <li key={i} className={`finding ${f.level}`}>
+                    {f.level === "error" ? <XCircle size={16} aria-hidden="true" /> : f.level === "warning" ? <Warning size={16} aria-hidden="true" /> : <Info size={16} aria-hidden="true" />}
+                    <span>
+                      {locale === "de" ? f.de : f.en}
+                      {f.at && <code>{f.at}</code>}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
+          {inspection?.ok && !kindMismatch && (
+            <p className="notice success">
+              <CheckCircle size={16} aria-hidden="true" /> {t("Paket in Ordnung.", "Package looks good.")}
+            </p>
+          )}
+        </div>
         {inspection?.viewer && (
           <div className="workflow-view submit-workflow">
             <h3>{t("So sieht der Ablauf aus", "This is the flow")}</h3>
@@ -343,86 +381,74 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
           <LoginOptions config={login} next={returnTo} />
         </section>
       ) : (
-        <form className="step" onSubmit={submit}>
+        // noValidate: submit() marks what is missing itself, in the page's language.
+        <form className="step" onSubmit={submit} noValidate>
           <h2>
             <span className="step-n">2</span>
             {t("Angaben", "Details")}
           </h2>
           <p className="muted">{t(`Angemeldet als ${session.name}. Dein Name steht an der Vorlage.`, `Signed in as ${session.name}. Your name is shown on the template.`)}</p>
           <div className="fields">
-            <label className="field">
-              <span>{t("Titel (Deutsch, optional)", "Title (German, optional)")}</span>
-              <input value={fields.titleDe} onChange={(e) => set("titleDe", e.target.value)} maxLength={LIMITS.title} minLength={2} lang="de" aria-invalid={invalid("titleDe") || undefined} />
-            </label>
-            <label className="field">
-              <span>{t("Titel (Englisch)", "Title (English)")}</span>
-              <input value={fields.titleEn} onChange={(e) => set("titleEn", e.target.value)} maxLength={LIMITS.title} required={englishRequired} minLength={2} lang="en" aria-invalid={invalid("titleEn") || undefined} aria-describedby="title-en-hint" />
-              <small id="title-en-hint" className="field-hint">
-                {englishRequired
+            <Field name="titleDe" problem={problems.titleDe} label={t("Titel (Deutsch, optional)", "Title (German, optional)")}>
+              <input {...mark("titleDe")} value={fields.titleDe} onChange={(e) => set("titleDe", e.target.value)} maxLength={LIMITS.title} lang="de" />
+            </Field>
+            <Field
+              name="titleEn"
+              problem={problems.titleEn}
+              label={t("Titel (Englisch)", "Title (English)")}
+              hint={
+                englishRequired
                   ? t("Pflicht: Englische Seiten zeigen ihn, deutsche den deutschen Titel, wenn es einen gibt.", "Required: English pages show it, German pages the German title if there is one.")
-                  : t("Bitte angeben: Englische Seiten zeigen ihn, deutsche den deutschen Titel. Bald ist er Pflicht.", "Please add it: English pages show it, German pages the German title. It will soon be required.")}
-              </small>
-            </label>
-            <label className="field">
-              <span>{t("Kurzbeschreibung (Deutsch)", "Summary (German)")}</span>
-              <textarea value={fields.summaryDe} onChange={(e) => set("summaryDe", e.target.value)} maxLength={LIMITS.summary} rows={3} />
-              <small>
-                {fields.summaryDe.length}/{LIMITS.summary}
-              </small>
-            </label>
-            <label className="field">
-              <span>{t("Kurzbeschreibung (Englisch)", "Summary (English)")}</span>
-              <textarea value={fields.summaryEn} onChange={(e) => set("summaryEn", e.target.value)} maxLength={LIMITS.summary} rows={3} />
-              <small>
-                {fields.summaryEn.length}/{LIMITS.summary}
-              </small>
-            </label>
-            <label className="field">
-              <span>{t("Beschreibung (Deutsch, Markdown)", "Description (German, Markdown)")}</span>
-              <textarea value={fields.descriptionDe} onChange={(e) => set("descriptionDe", e.target.value)} maxLength={LIMITS.description} rows={7} />
-            </label>
-            <label className="field">
-              <span>{t("Beschreibung (Englisch, Markdown)", "Description (English, Markdown)")}</span>
-              <textarea value={fields.descriptionEn} onChange={(e) => set("descriptionEn", e.target.value)} maxLength={LIMITS.description} rows={7} />
-            </label>
-            <label className="field">
-              <span>{t("Kategorie", "Category")}</span>
-              <select value={fields.category} onChange={(e) => set("category", e.target.value)}>
+                  : t("Bitte angeben: Englische Seiten zeigen ihn, deutsche den deutschen Titel. Bald ist er Pflicht.", "Please add it: English pages show it, German pages the German title. It will soon be required.")
+              }
+            >
+              <input {...mark("titleEn", true)} value={fields.titleEn} onChange={(e) => set("titleEn", e.target.value)} maxLength={LIMITS.title} required={englishRequired} lang="en" />
+            </Field>
+            <Field name="summaryDe" problem={problems.summaryDe} label={t("Kurzbeschreibung (Deutsch)", "Summary (German)")} hint={summaryHint} count={`${fields.summaryDe.length}/${LIMITS.summary}`}>
+              <textarea {...mark("summaryDe", true)} value={fields.summaryDe} onChange={(e) => set("summaryDe", e.target.value)} maxLength={LIMITS.summary} rows={3} lang="de" />
+            </Field>
+            <Field name="summaryEn" problem={problems.summaryEn} label={t("Kurzbeschreibung (Englisch)", "Summary (English)")} hint={summaryHint} count={`${fields.summaryEn.length}/${LIMITS.summary}`}>
+              <textarea {...mark("summaryEn", true)} value={fields.summaryEn} onChange={(e) => set("summaryEn", e.target.value)} maxLength={LIMITS.summary} rows={3} lang="en" />
+            </Field>
+            <Field name="descriptionDe" problem={problems.descriptionDe} label={t("Beschreibung (Deutsch, Markdown)", "Description (German, Markdown)")}>
+              <textarea {...mark("descriptionDe")} value={fields.descriptionDe} onChange={(e) => set("descriptionDe", e.target.value)} maxLength={LIMITS.description} rows={7} lang="de" />
+            </Field>
+            <Field name="descriptionEn" problem={problems.descriptionEn} label={t("Beschreibung (Englisch, Markdown)", "Description (English, Markdown)")}>
+              <textarea {...mark("descriptionEn")} value={fields.descriptionEn} onChange={(e) => set("descriptionEn", e.target.value)} maxLength={LIMITS.description} rows={7} lang="en" />
+            </Field>
+            <Field name="category" problem={problems.category} label={t("Kategorie", "Category")}>
+              <select {...mark("category")} value={fields.category} onChange={(e) => set("category", e.target.value)}>
                 {CATEGORIES.map((c) => (
                   <option key={c} value={c}>
                     {categoryLabel(t, c)}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="field">
-              <span>{t("Sprache der Vorlage", "Language of the template")}</span>
-              <select value={fields.language} onChange={(e) => set("language", e.target.value)}>
+            </Field>
+            <Field name="language" problem={problems.language} label={t("Sprache der Vorlage", "Language of the template")}>
+              <select {...mark("language")} value={fields.language} onChange={(e) => set("language", e.target.value)}>
                 {LANGUAGES.map((l) => (
                   <option key={l} value={l}>
                     {languageLabel(t, l)}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="field">
-              <span>{t("Schlagwörter (mit Komma getrennt, höchstens 10)", "Tags (comma-separated, at most 10)")}</span>
-              <input value={fields.tags} onChange={(e) => set("tags", e.target.value)} maxLength={400} />
-            </label>
-            <label className="field">
-              <span>{t("Benötigt Flowplan ab Version", "Requires Flowplan version")}</span>
-              <input value={fields.minVersion} onChange={(e) => set("minVersion", e.target.value)} pattern="\d{1,4}\.\d{1,4}\.\d{1,4}" required />
-            </label>
+            </Field>
+            <Field name="tags" problem={problems.tags} label={t("Schlagwörter (mit Komma getrennt, höchstens 10)", "Tags (comma-separated, at most 10)")}>
+              <input {...mark("tags")} value={fields.tags} onChange={(e) => set("tags", e.target.value)} maxLength={400} />
+            </Field>
+            <Field name="minVersion" problem={problems.minVersion} label={t("Benötigt Flowplan ab Version", "Requires Flowplan version")}>
+              <input {...mark("minVersion")} value={fields.minVersion} onChange={(e) => set("minVersion", e.target.value)} required />
+            </Field>
             {(mode.type === "version" || (mode.type === "edit" && mode.number > 1)) && (
-              <label className="field wide">
-                <span>{t("Was ist neu? (optional)", "What's new? (optional)")}</span>
-                <textarea value={fields.changelog} onChange={(e) => set("changelog", e.target.value)} maxLength={LIMITS.changelog} rows={3} />
-              </label>
+              <Field name="changelog" problem={problems.changelog} label={t("Was ist neu? (optional)", "What's new? (optional)")} wide>
+                <textarea {...mark("changelog")} value={fields.changelog} onChange={(e) => set("changelog", e.target.value)} maxLength={LIMITS.changelog} rows={3} />
+              </Field>
             )}
           </div>
 
-          <fieldset className="license">
-            <legend>{t("Lizenz", "License")}</legend>
+          <fieldset className="license" role="radiogroup" tabIndex={problems.license ? -1 : undefined} {...mark("license")}>
+            <legend>{t("Lizenz", "Licence")}</legend>
             {LICENSES.map((l) => (
               <label key={l} className="radio">
                 <input type="radio" name="license" value={l} checked={fields.license === l} onChange={() => set("license", l)} />
@@ -436,14 +462,15 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
                     }[l]
                   }{" "}
                   <a href={LICENSE_URLS[l]} target="_blank" rel="noopener noreferrer">
-                    {t("Lizenztext", "License text")}
+                    {t("Lizenztext", "Licence text")}
                   </a>
                 </span>
               </label>
             ))}
+            <Problem name="license" text={problems.license} />
           </fieldset>
           <label className="checkbox">
-            <input type="checkbox" checked={fields.rights} onChange={(e) => set("rights", e.target.checked)} required />
+            <input type="checkbox" checked={fields.rights} onChange={(e) => set("rights", e.target.checked)} required {...mark("rights")} />
             <span>
               {t(
                 "Ich habe die Rechte an Inhalt, Bildern und Schriften und veröffentliche sie unter der gewählten Lizenz. Es sind keine persönlichen Daten oder Zugangsdaten enthalten.",
@@ -454,10 +481,11 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
               </a>
             </span>
           </label>
-          {status.kind === "error" && (
+          <Problem name="rights" text={problems.rights} />
+          {(marked || status.kind === "error") && (
             <div className="notice error" role="alert">
-              <p>{status.text}</p>
-              {status.findings && (
+              <p>{status.kind === "error" ? status.text : t("Bitte prüfe die markierten Felder.", "Please check the highlighted fields.")}</p>
+              {status.kind === "error" && status.findings && (
                 <ul>
                   {status.findings
                     .filter((f) => f.level === "error")
@@ -468,13 +496,46 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
               )}
             </div>
           )}
-          <button type="submit" className="button primary big" disabled={!canSubmit}>
+          <button type="submit" className="button primary big" disabled={checking || status.kind === "sending"}>
             <PaperPlaneTilt size={18} weight="bold" aria-hidden="true" />
             {status.kind === "sending" ? t("Wird gesendet …", "Sending …") : mode.type === "edit" ? t("Änderungen einreichen", "Submit changes") : t("Zur Prüfung einreichen", "Submit for review")}
           </button>
-          {!pkg && needsPackage && <p className="hint">{t("Zuerst ein Paket wählen.", "Choose a package first.")}</p>}
+          {!pkg && needsPackage && !problems.package && <p className="hint">{t("Zuerst ein Paket wählen.", "Choose a package first.")}</p>}
         </form>
+      )}
+      {session && signedOut && (
+        <section className="step">
+          <h2 ref={signIn} tabIndex={-1}>
+            {t("Du bist nicht mehr angemeldet", "You are no longer signed in")}
+          </h2>
+          <p>{t("Melde dich wieder an, um die Vorlage einzureichen. Dein Paket und deine Angaben bleiben dabei hier im Browser.", "Sign in again to submit the template. Your package and your details stay here in the browser meanwhile.")}</p>
+          <LoginOptions config={login} next={returnTo} />
+        </section>
       )}
     </div>
   );
 }
+
+// A field: its label, the control, and under it what is wrong and what helps.
+// mark() in the form ties both to the control by these ids.
+function Field({ name, label, problem, hint, count, wide, children }: { name: keyof Fields; label: string; problem?: string; hint?: string; count?: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <div className={`field${wide ? " wide" : ""}`}>
+      <label htmlFor={`submit-${name}`}>{label}</label>
+      {children}
+      <Problem name={name} text={problem} />
+      {(hint || count) && (
+        <div className="field-notes">
+          {hint && <small id={`submit-${name}-hint`}>{hint}</small>}
+          {count && <small className="field-count">{count}</small>}
+        </div>
+      )}
+    </div>
+  );
+}
+const Problem = ({ name, text }: { name: keyof Problems; text?: string }) =>
+  text ? (
+    <p id={`submit-${name}-problem`} className="field-error">
+      {text}
+    </p>
+  ) : null;

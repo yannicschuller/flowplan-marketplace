@@ -2097,6 +2097,19 @@ dialog.sheet::backdrop {
 .step > p {
   margin: 0;
 }
+/* What happens to the package. Empty it stays in the page (a screen reader
+   only reads what appears in a status line it knows), but out of the gaps. */
+.step-status {
+  display: grid;
+  gap: 14px;
+}
+.step-status > * {
+  margin: 0;
+}
+.step-status:empty,
+.instance-form > [role="status"]:empty {
+  position: absolute;
+}
 .package-line {
   display: flex;
   gap: 10px;
@@ -2240,19 +2253,25 @@ dialog.sheet::backdrop {
 .field.wide {
   grid-column: 1 / -1;
 }
-.field > span {
+.field > span,
+.field > label {
   font-weight: 560;
   font-size: 14px;
 }
+.field-notes {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 .field small {
   color: var(--muted);
-  justify-self: end;
   font-size: 12px;
 }
-.field small.field-hint {
-  justify-self: start;
+.field-count {
+  margin-left: auto;
 }
-.field input[aria-invalid="true"] {
+:is(input, textarea, select, fieldset)[aria-invalid="true"],
+.upload:has([aria-invalid="true"]) {
   border-color: var(--err);
 }
 .license {
