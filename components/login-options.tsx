@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { useT } from "./i18n";
 import { useFocusNext } from "./focus-next";
-import { RESEND_SECONDS, linkAnswer, problemText, waitText } from "@/lib/login-link";
+import { RESEND_SECONDS, isOver, linkAnswer, problemText, waitText, type LinkProblem } from "@/lib/login-link";
 import { GithubLogo } from "@phosphor-icons/react/dist/ssr/GithubLogo";
 import { EnvelopeSimple } from "@phosphor-icons/react/dist/ssr/EnvelopeSimple";
 
@@ -21,7 +21,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
   const [sent, setSent] = useState(0);
   const [demoLink, setDemoLink] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [problem, setProblem] = useState<LinkProblem | null>(null);
   const [wait, setWait] = useCountdown();
 
   async function sendLink() {
@@ -38,7 +38,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
       setWait(RESEND_SECONDS);
       return;
     }
-    setProblem(problemText(t, answer));
+    setProblem(answer);
     if (answer.problem === "address") setSent(0);
     if (answer.wait) setWait(answer.wait);
     // The button lost the focus while it was off; it gets it back unless it
@@ -67,27 +67,18 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
         (sent > 0 ? (
           <LinkSent ref={message} email={email} sent={sent} demoLink={demoLink} wait={wait} busy={busy} problem={problem} onAgain={() => void sendLink()} onOther={otherAddress} />
         ) : (
-          <form
-            className="email-login"
+          <LinkForm
+            ref={field}
+            email={email}
+            wait={wait}
+            busy={busy}
+            problem={problem}
+            onEmail={setEmail}
             onSubmit={(e) => {
               e.preventDefault();
               void sendLink();
             }}
-          >
-            <label htmlFor="login-email">{t("Oder mit einem Link per E-Mail", "Or with a link by e-mail")}</label>
-            <div className="row">
-              <input id="login-email" ref={field} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("du@beispiel.de", "you@example.org")} />
-              <button type="submit" className="button" disabled={busy}>
-                <EnvelopeSimple size={16} aria-hidden="true" />
-                {t("Link senden", "Send link")}
-              </button>
-            </div>
-            {problem && (
-              <p className="field-error" role="alert">
-                {problem}
-              </p>
-            )}
-          </form>
+          />
         ))}
       {config.demo && (
         <form action="/api/auth/demo" method="post" className="demo-login">
@@ -99,6 +90,45 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
       )}
       {!config.github && !config.email && !config.demo && <p className="notice warning">{t("Anmelden ist auf diesem Server noch nicht eingerichtet.", "Signing in is not set up on this server yet.")}</p>}
     </div>
+  );
+}
+
+// The address. It stays as it is while the link is on its way: the message
+// after it names the address in the field, and "Erneut senden" takes it.
+export function LinkForm({
+  email,
+  wait,
+  busy,
+  problem,
+  onEmail,
+  onSubmit,
+  ref,
+}: {
+  email: string;
+  wait: number;
+  busy: boolean;
+  problem: LinkProblem | null;
+  onEmail: (email: string) => void;
+  onSubmit: (e: React.FormEvent) => void;
+  ref?: Ref<HTMLInputElement>;
+}) {
+  const t = useT();
+  return (
+    <form className="email-login" onSubmit={onSubmit}>
+      <label htmlFor="login-email">{t("Oder mit einem Link per E-Mail", "Or with a link by e-mail")}</label>
+      <div className="row">
+        <input id="login-email" ref={ref} type="email" autoComplete="email" required readOnly={busy} value={email} onChange={(e) => onEmail(e.target.value)} placeholder={t("du@beispiel.de", "you@example.org")} />
+        <button type="submit" className="button" disabled={busy}>
+          <EnvelopeSimple size={16} aria-hidden="true" />
+          {t("Link senden", "Send link")}
+        </button>
+      </div>
+      {problem && !isOver(problem, wait) && (
+        <p className="field-error" role="alert">
+          {problemText(t, problem)}
+        </p>
+      )}
+    </form>
   );
 }
 
@@ -120,7 +150,7 @@ export function LinkSent({
   demoLink?: string;
   wait: number;
   busy: boolean;
-  problem: string | null;
+  problem: LinkProblem | null;
   onAgain: () => void;
   onOther: () => void;
   ref?: Ref<HTMLDivElement>;
@@ -148,9 +178,10 @@ export function LinkSent({
           {wait > 0 ? t(`Erneut senden in ${waitText(t, wait)}`, `Send again in ${waitText(t, wait)}`) : t("Erneut senden", "Send again")}
         </button>
       </div>
-      {problem && (
+      {problem && !isOver(problem, wait) && (
         <p className="field-error" role="alert">
-          {problem}
+          {/* How long it takes is on the button and counts down there. */}
+          {problem.problem === "limited" ? t("Zu viele Versuche.", "Too many attempts.") : problemText(t, problem)}
         </p>
       )}
     </div>

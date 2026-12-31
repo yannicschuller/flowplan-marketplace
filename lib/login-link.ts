@@ -24,6 +24,10 @@ export async function linkAnswer(response: Response | null): Promise<LinkAnswer>
   return { problem: "server" };
 }
 
+// "Too many attempts" is no longer true once the wait is over; everything
+// else stays until the next try.
+export const isOver = ({ problem }: LinkProblem, wait: number) => problem === "limited" && wait <= 0;
+
 // "45 Sekunden", "12 Minuten".
 export const waitText = (t: T, seconds: number) =>
   seconds <= 90 ? counted(seconds, t("Sekunde", "second"), t("Sekunden", "seconds")) : counted(Math.ceil(seconds / 60), t("Minute", "minute"), t("Minuten", "minutes"));

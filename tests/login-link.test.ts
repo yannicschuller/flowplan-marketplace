@@ -7,10 +7,10 @@ import { createElement, type ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BASE, req, useTempData } from "./helpers";
 useTempData();
-import { LinkSent } from "../components/login-options";
+import { LinkForm, LinkSent } from "../components/login-options";
 import { handle } from "../lib/http";
 import { translate } from "../lib/i18n";
-import { RESEND_SECONDS, linkAnswer, problemText, waitText, type LinkAnswer } from "../lib/login-link";
+import { RESEND_SECONDS, linkAnswer, problemText, waitText, type LinkAnswer, type LinkProblem } from "../lib/login-link";
 import { emailLoginRoute } from "../lib/routes";
 
 const de = translate("de");
@@ -68,9 +68,11 @@ test("the wait in words", () => {
   assert.equal(waitText(en, 1), "1 second");
 });
 
+const sentHtml = (over: Partial<ComponentProps<typeof LinkSent>>) =>
+  renderToStaticMarkup(createElement(LinkSent, { email: "anna@example.org", sent: 1, wait: 0, busy: false, problem: null, onAgain() {}, onOther() {}, ...over }));
+
 test("after the link: another address at any time, again after the pause", () => {
-  const html = (over: Partial<ComponentProps<typeof LinkSent>>) =>
-    renderToStaticMarkup(createElement(LinkSent, { email: "anna@example.org", sent: 1, wait: 0, busy: false, problem: null, onAgain() {}, onOther() {}, ...over }));
+  const html = sentHtml;
   // [label, whether it is off]
   const buttons = (markup: string) => [...markup.matchAll(/<button([^>]*)>([^<]+)</g)].map((m) => [m[2], / disabled/.test(m[1])]);
   assert.deepEqual(buttons(html({ wait: RESEND_SECONDS })), [
@@ -84,7 +86,28 @@ test("after the link: another address at any time, again after the pause", () =>
   assert.match(html({}), /We sent a link to anna@example\.org\./);
   // Sent once more: it says so. A failure leaves both there.
   assert.match(html({ sent: 2 }), /We sent another link to anna@example\.org\./);
-  const failed = html({ problem: problemText(en, { problem: "offline" }) });
+  const failed = html({ problem: { problem: "offline" } });
   assert.match(failed, /role="alert">No connection/);
   assert.equal(buttons(failed).length, 2);
+});
+
+const formHtml = (over: Partial<ComponentProps<typeof LinkForm>>) =>
+  renderToStaticMarkup(createElement(LinkForm, { email: "anna@example.org", wait: 0, busy: false, problem: null, onEmail() {}, onSubmit() {}, ...over }));
+
+test("too many attempts: one wait on the page, and the message goes with it", () => {
+  const limited: LinkProblem = { problem: "limited", wait: 2540 };
+  // Ten minutes after the answer: the button counts down, so the message
+  // beside it names no time of its own.
+  const html = sentHtml({ problem: limited, wait: 1940 });
+  assert.match(html, /role="alert">Too many attempts\.</);
+  assert.deepEqual(html.match(/in \d+ minutes/g), ["in 33 minutes"]);
+  assert.match(formHtml({ problem: limited, wait: 2540 }), /role="alert">Too many attempts\. You can try again in 43 minutes\.</);
+  // Over: "Send again" works, nothing says otherwise.
+  for (const over of [sentHtml({ problem: limited }), formHtml({ problem: limited })]) assert.doesNotMatch(over, /role="alert"/);
+  assert.match(formHtml({ problem: { problem: "offline" } }), /role="alert">No connection/);
+});
+
+test("while the link is on its way, the address stays the one it goes to", () => {
+  assert.match(formHtml({ busy: true }), /<input[^>]* readOnly=""/);
+  assert.doesNotMatch(formHtml({}), /readOnly/);
 });
