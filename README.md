@@ -281,6 +281,8 @@ Official templates (see [Official templates](#official-templates)) carry `offici
 | `MARKETPLACE_ADMIN_TOKEN_LABEL` | name of the token in the audit log (default `flowplan-admin`) |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | GitHub sign-in; unset = hidden |
 | `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_SECURE` (`true` for 465) | e-mail sign-in links and notifications (decisions, unpublish, admin edits, account deletion); unset = e-mail sign-in hidden |
+| `MARKETPLACE_DISCORD_WEBHOOK` | optional: webhook of a private Discord channel (*Edit channel → Integrations → Webhooks*). It gets a message for every new template, new version, submission sent back after changes, and report: title, kind, version, result of the security scan or the reason, never who sent it or a report's text (`lib/discord.ts`). Secret |
+| `MARKETPLACE_ADMIN_URL` | optional: address of flowplan-admin (https, no path) for the link in those messages |
 | `MARKETPLACE_SECRET` | optional key for CSRF tokens and IP hashes; default: generated once as `secret.key` in the data directory |
 | `MARKETPLACE_FLOWLET_KEY` | private key that signs approved [Flowlets](#flowlets): Ed25519, PKCS#8, base64 (DER) in one line or PEM; unset = Flowlets can't be published. Secret – only here, never in a file of the repository |
 | `MARKETPLACE_IMPRESSUM_URL` | Impressum (https, default `https://flowplan.org/impressum`); the footer links there and `/impressum` redirects there (308). For the default address visitors land on `/de/impressum` or `/en/impressum` of the website in their language; other addresses are used as given |
