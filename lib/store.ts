@@ -455,9 +455,20 @@ export function publicTemplates(filters: PublicFilters = {}) {
   const extra = where.length ? ` AND ${where.join(" AND ")}` : "";
   const limit = Math.min(Math.max(Math.trunc(filters.limit ?? 24), 1), 100);
   const offset = Math.max(Math.trunc(filters.offset ?? 0), 0);
-  const rows = all<PublicRow>(`${PUBLIC_SELECT}${extra} ORDER BY ${order} LIMIT ? OFFSET ?`, ...params, limit, offset);
+  // The id last: equal rows keep their place from one page to the next.
+  const rows = all<PublicRow>(`${PUBLIC_SELECT}${extra} ORDER BY ${order}, t.id LIMIT ? OFFSET ?`, ...params, limit, offset);
   const total = one<{ n: number }>(`SELECT COUNT(*) AS n ${PUBLIC_JOIN}${extra}`, ...params)?.n ?? 0;
   return { rows, total };
+}
+// One page of a list as the site shows it (components/pager.tsx): `wanted`
+// is the number in the address, anything beyond the end is the last page.
+export const PAGE_SIZE = 60;
+export function templatesPage(filters: PublicFilters, wanted: string | undefined) {
+  const at = (page: number) => publicTemplates({ ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
+  const page = /^[1-9]\d{0,5}$/.test(wanted ?? "") ? Number(wanted) : 1;
+  const found = at(page);
+  const pages = Math.max(1, Math.ceil(found.total / PAGE_SIZE));
+  return page > pages ? { ...at(pages), page: pages, pages } : { ...found, page, pages };
 }
 export function publicTemplate(slug: string) {
   return one<PublicRow>(`${PUBLIC_SELECT} AND t.slug=?`, slug) ?? null;

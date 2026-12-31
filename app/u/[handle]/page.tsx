@@ -2,24 +2,25 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { pageT } from "@/lib/page";
 import { userByHandle } from "@/lib/auth";
-import { publicTemplates } from "@/lib/store";
-import { formatDate } from "@/lib/i18n";
+import { templatesPage } from "@/lib/store";
+import { counted, formatDate } from "@/lib/i18n";
 import { authorShareMetadata } from "@/lib/marketplace-share-image";
+import { Pager } from "@/components/pager";
 import { TemplateCard } from "@/components/template-card";
 import { OfficialBadge } from "@/components/official-badge";
 
-type Props = { params: Promise<{ handle: string }> };
+type Props = { params: Promise<{ handle: string }>; searchParams: Promise<{ page?: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale } = await pageT();
   const user = userByHandle((await params).handle);
   return user && !user.blocked_at ? { title: user.name, ...authorShareMetadata(locale, user) } : {};
 }
 
-export default async function AuthorPage({ params }: Props) {
+export default async function AuthorPage({ params, searchParams }: Props) {
   const { t, locale } = await pageT();
   const user = userByHandle((await params).handle);
   if (!user || user.blocked_at) notFound();
-  const { rows } = publicTemplates({ author: user.handle, limit: 100 });
+  const { rows, total, page, pages } = templatesPage({ author: user.handle }, (await searchParams).page);
   return (
     <div>
       <header className="page-head">
@@ -44,7 +45,7 @@ export default async function AuthorPage({ params }: Props) {
               {t(`Dabei seit ${formatDate(locale, user.created_at)}`, `Member since ${formatDate(locale, user.created_at)}`)} ·{" "}
             </>
           )}
-          {rows.length === 1 ? t("1 Vorlage", "1 template") : t(`${rows.length} Vorlagen`, `${rows.length} templates`)}
+          {t(counted(total, "Vorlage", "Vorlagen"), counted(total, "template", "templates"))}
         </p>
       </header>
       {rows.length ? (
@@ -56,6 +57,7 @@ export default async function AuthorPage({ params }: Props) {
       ) : (
         <p className="empty">{t("Noch keine veröffentlichten Vorlagen.", "No published templates yet.")}</p>
       )}
+      <Pager page={page} pages={pages} href={(n) => (n > 1 ? `/u/${user.handle}?page=${n}` : `/u/${user.handle}`)} t={t} />
     </div>
   );
 }

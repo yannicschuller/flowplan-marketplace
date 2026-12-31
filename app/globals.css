@@ -983,14 +983,20 @@ input[type="checkbox"] {
   scroll-margin-top: var(--header-space);
   padding-top: 24px;
 }
-.chips {
+/* The kinds and "Official only" flow as one group; on phones the kinds
+   scroll sideways and "Official only" has a line of its own. */
+.filters {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
   margin: 0 0 8px;
 }
+.chips {
+  display: contents;
+}
 .chip {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -1089,6 +1095,14 @@ input[type="checkbox"] {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 22px;
+}
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 16px;
+  margin-top: 32px;
 }
 /* A template card (components/template-card.tsx). */
 .card {
@@ -1243,6 +1257,7 @@ input[type="checkbox"] {
   gap: 12px;
 }
 .category {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -2541,13 +2556,18 @@ dialog.sheet::backdrop {
   .browse {
     padding-top: 16px;
   }
+  .filters {
+    display: block;
+  }
   .chips {
-    flex-wrap: nowrap;
-    justify-content: flex-start;
+    display: flex;
+    gap: 8px;
     overflow-x: auto;
     margin: 0 -16px;
-    padding: 4px 16px 8px;
+    padding: 4px 40px 8px 16px;
     scrollbar-width: none;
+    /* It goes on to the right. */
+    mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent);
   }
   .chip {
     flex: none;

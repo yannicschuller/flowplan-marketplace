@@ -8,7 +8,7 @@
 
 A Next.js 16 app (App Router, TypeScript strict) with one SQLite database (`node:sqlite`) and its files in one data directory.
 
-- **Browse** (`/`, `/t/<slug>`, `/u/<author>`): featured, newest, popular, categories, search; template pages with previews, description (German or English by the visitor's language), author, licence, version history, download counts, *In Flowplan öffnen*, *Herunterladen*, *Melden*.
+- **Browse** (`/`, `/t/<slug>`, `/u/<author>`): featured, newest, popular, categories, search (lists in pages of 60, `?page=`); template pages with previews, description (German or English by the visitor's language), author, licence, version history, download counts, *In Flowplan öffnen*, *Herunterladen*, *Melden*.
 - **Submit** (`/submit`, `/me`): upload a `.flowplan-template` file, receive it from a Flowplan instance or [take it from a GitHub release](#packages-from-github); automatic checks; licence (CC BY 4.0 by default, CC0, MIT) and rights confirmation; status per version with the review team's message (changes requested, rejected, unpublished with reason – the only channel for GitHub-only accounts), edit, new version, withdraw; *Konto löschen* / *Delete account* (see [Accounts and retention](#accounts-and-retention)).
 - **Review** happens in flowplan-admin through the [admin API](#admin-api).
 - Languages: German and English (browser language; *DE / EN* switch in the header and in the footer, both `/lang/de|en?next=<path>`, which only sets the language cookie).
