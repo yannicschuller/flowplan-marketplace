@@ -15,7 +15,7 @@ import { run } from "../lib/db";
 import { HttpError } from "../lib/http";
 import { translate } from "../lib/i18n";
 import { parseAuthorForm } from "../lib/store";
-import { EMPTY_FIELDS, answerOf, detailsFor, formProblems, refusedFields, tagsOf, type Fields } from "../lib/submit-form";
+import { EMPTY_FIELDS, answerOf, belongsTo, detailsFor, formProblems, refusedFields, tagsOf, type Fields } from "../lib/submit-form";
 import { submitTarget } from "../lib/submit-target";
 import { SubmitForm } from "../components/submit-form";
 import { docPackage } from "./fixtures";
@@ -86,6 +86,14 @@ test("details kept over a sign-in come back to the same submission and package o
   assert.equal(detailsFor(kept, "version:a", 6), null);
   assert.equal(detailsFor(kept, "version:a", null), null);
   assert.equal(detailsFor(undefined, "new", null), null);
+});
+
+test("a package kept in the browser shows up in its own submission only", () => {
+  assert.equal(belongsTo({ target: "version:a" }, "version:a"), true);
+  assert.equal(belongsTo({ target: "version:a" }, "new"), false);
+  assert.equal(belongsTo({ target: "new" }, "version:a"), false);
+  assert.equal(belongsTo({}, "new"), true);
+  assert.equal(belongsTo({}, "edit:b"), false);
 });
 
 test("/submit: the form for what is possible, the reason for what is not", async () => {

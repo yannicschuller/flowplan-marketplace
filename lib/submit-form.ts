@@ -72,6 +72,10 @@ export async function answerOf(response: Response | null): Promise<Answer> {
   return data && typeof data === "object" ? data : {};
 }
 
+// Whether a package kept in the browser was meant for this submission
+// (one kept before it said so was for a new template).
+export const belongsTo = (kept: { target?: string }, target: string): boolean => (kept.target ?? "new") === target;
+
 // The details typed in when the sign-in ran out, kept with the package
 // (components/pending-package.ts): for the same submission (`target`) and
 // the same package only (`package`: its `at`, null without one).

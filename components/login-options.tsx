@@ -69,6 +69,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
         ) : (
           <LinkForm
             ref={field}
+            alternative={config.github}
             email={email}
             wait={wait}
             busy={busy}
@@ -96,6 +97,7 @@ export function LoginOptions({ config, next, mailNext = next }: { config: LoginC
 // The address. It stays as it is while the link is on its way: the message
 // after it names the address in the field, and "Erneut senden" takes it.
 export function LinkForm({
+  alternative,
   email,
   wait,
   busy,
@@ -104,6 +106,8 @@ export function LinkForm({
   onSubmit,
   ref,
 }: {
+  // Another way to sign in stands above it.
+  alternative: boolean;
   email: string;
   wait: number;
   busy: boolean;
@@ -115,7 +119,7 @@ export function LinkForm({
   const t = useT();
   return (
     <form className="email-login" onSubmit={onSubmit}>
-      <label htmlFor="login-email">{t("Oder mit einem Link per E-Mail", "Or with a link by e-mail")}</label>
+      <label htmlFor="login-email">{alternative ? t("Oder mit einem Link per E-Mail", "Or with a link by e-mail") : t("Mit einem Link per E-Mail anmelden", "Sign in with a link by e-mail")}</label>
       <div className="row">
         <input id="login-email" ref={ref} type="email" autoComplete="email" required readOnly={busy} value={email} onChange={(e) => onEmail(e.target.value)} placeholder={t("du@beispiel.de", "you@example.org")} />
         <button type="submit" className="button" disabled={busy}>
