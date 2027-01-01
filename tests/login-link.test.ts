@@ -92,7 +92,7 @@ test("after the link: another address at any time, again after the pause", () =>
 });
 
 const formHtml = (over: Partial<ComponentProps<typeof LinkForm>>) =>
-  renderToStaticMarkup(createElement(LinkForm, { email: "anna@example.org", wait: 0, busy: false, problem: null, onEmail() {}, onSubmit() {}, ...over }));
+  renderToStaticMarkup(createElement(LinkForm, { alternative: true, email: "anna@example.org", wait: 0, busy: false, problem: null, onEmail() {}, onSubmit() {}, ...over }));
 
 test("too many attempts: one wait on the page, and the message goes with it", () => {
   const limited: LinkProblem = { problem: "limited", wait: 2540 };
@@ -110,4 +110,9 @@ test("too many attempts: one wait on the page, and the message goes with it", ()
 test("while the link is on its way, the address stays the one it goes to", () => {
   assert.match(formHtml({ busy: true }), /<input[^>]* readOnly=""/);
   assert.doesNotMatch(formHtml({}), /readOnly/);
+});
+
+test("the e-mail form says \"Or\" only below another way to sign in", () => {
+  assert.match(formHtml({}), />Or with a link by e-mail</);
+  assert.match(formHtml({ alternative: false }), />Sign in with a link by e-mail</);
 });

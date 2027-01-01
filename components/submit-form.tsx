@@ -62,7 +62,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
   const signIn = useRef<HTMLHeadingElement>(null);
   const focusNext = useFocusNext();
   const router = useRouter();
-  // Which submission the kept details belong to.
+  // Which submission the kept package and details belong to.
   const target = mode.type === "edit" ? `edit:${mode.versionId}` : mode.type === "version" ? `version:${mode.templateId}` : "new";
 
   const accept = useCallback(
@@ -72,7 +72,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
       setProblems(({ package: _, ...others }) => others);
       setInspection(null);
       setChecking(true);
-      if (save) await savePending(next);
+      if (save) await savePending(next, target);
       try {
         const r = await fetch("/api/packages/inspect", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: next.bytes });
         const data = (await r.json()) as Inspection & { error?: string };
@@ -109,7 +109,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
         setChecking(false);
       }
     },
-    [],
+    [target],
   );
 
   useEffect(() => {
@@ -136,7 +136,7 @@ export function SubmitForm({ session, mode, initial, login, returnTo, englishReq
     }
     // Back from signing in (or a reload): the package that was waiting.
     if ((params.get("handover") !== "1" || params.get("restore") === "1") && params.get("github") !== "1")
-      void loadPending().then(async (saved) => {
+      void loadPending(target).then(async (saved) => {
         const details = await loadDetails(target, saved);
         if (details) {
           prefilled.current = true;

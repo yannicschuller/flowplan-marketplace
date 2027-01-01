@@ -1,9 +1,11 @@
 "use client";
 // The package being submitted, kept in IndexedDB so it survives the sign-in
 // redirect (GitHub or the e-mail link) – up to 25 MB, too big for
-// sessionStorage. Dropped after a day or once submitted. When the sign-in ran
-// out while submitting, the details typed in so far wait next to it.
-import { detailsFor, type Fields, type KeptDetails } from "@/lib/submit-form";
+// sessionStorage. Dropped after a day or once submitted. It belongs to one
+// submission (`target`): a package left for a new template does not show up
+// in the next version of another one. When the sign-in ran out while
+// submitting, the details typed in so far wait next to it.
+import { belongsTo, detailsFor, type Fields, type KeptDetails } from "@/lib/submit-form";
 
 // `source`: the server's signed note of the GitHub release it came from.
 export type PendingPackage = { name: string; bytes: ArrayBuffer; origin: string | null; source?: string; at: number };
@@ -37,15 +39,16 @@ async function withStore<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore
   }
 }
 
-export async function savePending(pkg: PendingPackage) {
+export async function savePending(pkg: PendingPackage, target: string) {
   try {
-    await withStore("readwrite", (s) => s.put(pkg, KEY));
+    await withStore("readwrite", (s) => s.put({ ...pkg, target }, KEY));
   } catch {}
 }
-export async function loadPending(): Promise<PendingPackage | null> {
+export async function loadPending(target: string): Promise<PendingPackage | null> {
   try {
-    const pkg = (await withStore("readonly", (s) => s.get(KEY))) as PendingPackage | undefined;
-    if (!pkg || !(pkg.bytes instanceof ArrayBuffer) || Date.now() - pkg.at > MAX_AGE_MS) return null;
+    const saved = (await withStore("readonly", (s) => s.get(KEY))) as (PendingPackage & { target?: string }) | undefined;
+    if (!saved || !(saved.bytes instanceof ArrayBuffer) || Date.now() - saved.at > MAX_AGE_MS || !belongsTo(saved, target)) return null;
+    const { target: _, ...pkg } = saved;
     return pkg;
   } catch {
     return null;
